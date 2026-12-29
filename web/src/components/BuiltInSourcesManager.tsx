@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Eye, EyeOff, Key, RotateCcw, Zap } from 'lucide-react';
+import { CurvedPanel, SlantedPill, SlantedToggle } from './SlantedUi';
 import {
   BuiltInSourceEntry,
   clearLocalFebBoxToken,
@@ -56,9 +57,12 @@ export const BuiltInSourcesManager: React.FC = () => {
   return (
     <div className="flex flex-col gap-5">
       {/* 5-Second Parallel Gather Mode Card */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#00E5FF]/25 bg-[#00E5FF]/10 p-4">
+      <CurvedPanel
+        tone="cyan"
+        className="flex flex-wrap items-center justify-between gap-3 p-4"
+      >
         <div className="flex items-center gap-3">
-          <Zap className="h-5 w-5 text-[#00E5FF]" />
+          <Zap className="h-5 w-5 text-[#00D4FF]" />
           <div>
             <p className="text-sm font-extrabold text-white">5-Second Parallel Gather Mode</p>
             <p className="text-[11px] text-slate-300">
@@ -66,24 +70,20 @@ export const BuiltInSourcesManager: React.FC = () => {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          tabIndex={0}
-          data-focusable="true"
-          onClick={() => {
-            const next = !parallelGather;
-            setParallelGather(next);
-            saveParallelGatherMode(next);
-          }}
-          className={`rounded-full px-4 py-1.5 text-xs font-extrabold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-            parallelGather
-              ? 'bg-[#00E5FF] text-slate-950'
-              : 'bg-white/15 text-slate-200 hover:bg-white/25'
-          }`}
-        >
-          {parallelGather ? 'Enabled (5s Cap)' : 'Disabled'}
-        </button>
-      </div>
+        <div className="flex items-center gap-2.5">
+          <span className="text-[11px] font-bold text-[#38E8FF]">
+            {parallelGather ? '5s Cap' : 'Off'}
+          </span>
+          <SlantedToggle
+            checked={parallelGather}
+            label="5-Second Parallel Gather Mode"
+            onChange={(next) => {
+              setParallelGather(next);
+              saveParallelGatherMode(next);
+            }}
+          />
+        </div>
+      </CurvedPanel>
 
       {/* Local-Only Optional FebBox Token Card */}
       <div className="flex flex-col gap-2.5 rounded-2xl border border-white/10 bg-white/5 p-4">
@@ -115,8 +115,8 @@ export const BuiltInSourcesManager: React.FC = () => {
               {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
-          <button
-            type="button"
+          <SlantedPill
+            variant="primary"
             tabIndex={0}
             data-focusable="true"
             onClick={() => {
@@ -124,12 +124,12 @@ export const BuiltInSourcesManager: React.FC = () => {
               setTokenFeedback(febboxToken.trim() ? 'Saved locally on device.' : 'Token cleared.');
               window.setTimeout(() => setTokenFeedback(null), 2500);
             }}
-            className="rounded-full bg-[#00E5FF] px-4 py-2 text-xs font-extrabold text-slate-950 hover:opacity-90 focus:ring-2 focus:ring-[#00E5FF]"
+            className="px-4 py-2 text-xs"
           >
-            Save
-          </button>
-          <button
-            type="button"
+            <span>Save</span>
+          </SlantedPill>
+          <SlantedPill
+            variant="secondary"
             tabIndex={0}
             data-focusable="true"
             onClick={() => {
@@ -138,10 +138,10 @@ export const BuiltInSourcesManager: React.FC = () => {
               setTokenFeedback('Cleared local FebBox token.');
               window.setTimeout(() => setTokenFeedback(null), 2500);
             }}
-            className="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-white/20 focus:ring-2 focus:ring-[#00E5FF]"
+            className="px-4 py-2 text-xs"
           >
-            Clear
-          </button>
+            <span>Clear</span>
+          </SlantedPill>
         </div>
         {tokenFeedback && (
           <p className="text-[11px] font-semibold text-emerald-300">{tokenFeedback}</p>
@@ -167,16 +167,16 @@ export const BuiltInSourcesManager: React.FC = () => {
               placeholder="Filter sources..."
               className="w-40 rounded-xl border border-white/15 bg-black/30 px-3 py-1.5 text-xs text-white outline-none focus:border-[#00E5FF] focus:ring-2 focus:ring-[#00E5FF]"
             />
-            <button
-              type="button"
+            <SlantedPill
+              variant="secondary"
               tabIndex={0}
               data-focusable="true"
               onClick={handleResetOrder}
-              className="flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 focus:ring-2 focus:ring-[#00E5FF]"
+              className="px-3.5 py-1.5 text-xs"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Default order</span>
-            </button>
+            </SlantedPill>
           </div>
         </div>
 
@@ -219,19 +219,12 @@ export const BuiltInSourcesManager: React.FC = () => {
                 >
                   <ArrowDown className="h-3.5 w-3.5" />
                 </button>
-                <button
-                  type="button"
-                  tabIndex={0}
-                  data-focusable="true"
-                  onClick={() => toggleSource(src.id)}
-                  className={`ml-1 rounded-full px-3 py-1 text-[11px] font-extrabold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-                    src.enabled
-                      ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/50'
-                      : 'bg-white/10 text-slate-400'
-                  }`}
-                >
-                  {src.enabled ? 'On' : 'Off'}
-                </button>
+                <SlantedToggle
+                  checked={src.enabled}
+                  label={`Toggle ${src.name}`}
+                  onChange={() => toggleSource(src.id)}
+                  className="ml-1"
+                />
               </div>
             </div>
           ))}

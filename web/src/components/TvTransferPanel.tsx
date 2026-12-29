@@ -11,6 +11,7 @@ import {
   SmtpConfig,
   StremioAddonConfig,
 } from '../types';
+import { CurvedPanel, SlantedPill } from './SlantedUi';
 import {
   createTvTransferSession,
   getCloudSyncId,
@@ -71,22 +72,22 @@ export const TvLinkReceiver: React.FC<TvLinkReceiverProps> = ({ onReceiveSetup }
   }, [nonce, onReceiveSetup]);
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-cyan-500/15 via-slate-900/70 to-slate-950/90 p-5">
+    <CurvedPanel tone="cyan" className="flex flex-col gap-3 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Tv className="h-5 w-5 text-cyan-400" />
+          <Tv className="h-5 w-5 text-[#00D4FF]" />
           <h3 className="text-sm font-extrabold text-white">Receive on This Device</h3>
         </div>
-        <button
-          type="button"
+        <SlantedPill
+          variant="secondary"
           tabIndex={0}
           data-focusable="true"
           onClick={() => setNonce((n) => n + 1)}
-          className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold text-slate-200 hover:bg-white/20"
+          className="px-3 py-1 text-[11px]"
         >
           <RefreshCw className="h-3 w-3" />
           <span>New Code</span>
-        </button>
+        </SlantedPill>
       </div>
 
       <p className="text-xs text-slate-300">
@@ -120,7 +121,7 @@ export const TvLinkReceiver: React.FC<TvLinkReceiverProps> = ({ onReceiveSetup }
           Listening live via Firebase (my-streaming-apps-cloud)...
         </p>
       )}
-    </div>
+    </CurvedPanel>
   );
 };
 
@@ -184,7 +185,7 @@ export const SendToTvCard: React.FC<SendToTvCardProps> = ({
   return (
     <form
       onSubmit={handleSend}
-      className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/5 p-5"
+      className="omia-panel-subtle flex flex-col gap-3 p-5"
     >
         <div className="flex items-center gap-2">
           <Send className="h-5 w-5 text-cyan-400" />
@@ -205,19 +206,20 @@ export const SendToTvCard: React.FC<SendToTvCardProps> = ({
       />
 
       <div className="flex flex-wrap gap-2">
-        <button
+        <SlantedPill
           type="submit"
+          variant="primary"
           disabled={sending || pulling || pin6.length !== 6}
           data-focusable="true"
-          className="flex flex-1 items-center justify-center gap-2 rounded-full bg-cyan-400 px-4 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-cyan-300 disabled:opacity-50"
+          className="flex-1 px-4 py-2.5 text-xs"
         >
           <Send className="h-3.5 w-3.5" />
           <span>{sending ? 'Sending...' : 'Send All Content & Settings'}</span>
-        </button>
+        </SlantedPill>
 
         {onPullFromCode && (
-          <button
-            type="button"
+          <SlantedPill
+            variant="secondary"
             disabled={sending || pulling || pin6.length < 4}
             data-focusable="true"
             onClick={async () => {
@@ -235,11 +237,11 @@ export const SendToTvCard: React.FC<SendToTvCardProps> = ({
                 setPulling(false);
               }
             }}
-            className="flex items-center justify-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-white/20 disabled:opacity-50"
+            className="px-4 py-2.5 text-xs"
           >
             <Download className="h-3.5 w-3.5" />
             <span>{pulling ? 'Pulling...' : 'Pull from Code'}</span>
-          </button>
+          </SlantedPill>
         )}
       </div>
 

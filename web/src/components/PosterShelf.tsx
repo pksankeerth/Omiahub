@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaItem } from '../types';
 import { PosterCard } from './PosterCard';
+import { SlantedPill } from './SlantedUi';
 
 interface PosterShelfProps {
   title: string;
@@ -40,33 +41,33 @@ export const PosterShelf: React.FC<PosterShelfProps> = ({
         <div className="flex items-center gap-3">
           <h2 className="text-base font-bold tracking-tight text-white">{title}</h2>
           {onClearAll && (
-            <button
-              type="button"
+            <SlantedPill
+              variant="secondary"
               data-focusable="true"
               onClick={onClearAll}
-              className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[11px] font-bold text-slate-300 transition hover:border-rose-400/50 hover:bg-rose-500/15 hover:text-rose-200 focus:ring-2 focus:ring-cyan-400"
+              className="px-2.5 py-0.5 text-[11px]"
             >
-              Clear all
-            </button>
+              <span>Clear all</span>
+            </SlantedPill>
           )}
         </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
+        <div className="flex items-center gap-1.5">
+          <SlantedPill
+            variant="secondary"
             onClick={() => scrollRow(-1)}
-            className="rounded-full bg-white/10 p-1 text-slate-300 hover:bg-white/20 hover:text-white"
+            className="px-2 py-1"
             aria-label={`Scroll ${title} left`}
           >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </SlantedPill>
+          <SlantedPill
+            variant="secondary"
             onClick={() => scrollRow(1)}
-            className="rounded-full bg-white/10 p-1 text-slate-300 hover:bg-white/20 hover:text-white"
+            className="px-2 py-1"
             aria-label={`Scroll ${title} right`}
           >
-            <ChevronRight className="h-4 w-4" />
-          </button>
+            <ChevronRight className="h-3.5 w-3.5" />
+          </SlantedPill>
         </div>
       </div>
 

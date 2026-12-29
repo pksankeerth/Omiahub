@@ -65,12 +65,13 @@ import { SettingsTab, SettingsView } from './components/SettingsView';
 import { DetailsModal } from './components/DetailsModal';
 import { PlayerMediaContext, WebPlayerOverlay } from './components/WebPlayerOverlay';
 import { PosterShelf } from './components/PosterShelf';
+import { SlantedPill, StatusToast } from './components/SlantedUi';
 import { loadUiPrefs } from './services/sourcesRegistry';
 import { installSpatialNavigation } from './utils/spatialNav';
 
-const APP_VERSION = '0.3.25';
-const ALIGNED_APP_VERSION = '0.5.50';
-const ALIGNED_BUILD_NUMBER = 55;
+const APP_VERSION = '0.3.26';
+const ALIGNED_APP_VERSION = '0.5.51';
+const ALIGNED_BUILD_NUMBER = 56;
 const RESUME_PROFILE_KEY = 'fluxhub_resume_profile_v1';
 
 interface ResumeProfilePayload {
@@ -718,15 +719,15 @@ export function App() {
                 <p className="text-sm text-slate-400">
                   No titles saved yet. Hover any poster or open Details to click + Watchlist.
                 </p>
-                <button
-                  type="button"
+                <SlantedPill
+                  variant="primary"
                   data-initial-focus="true"
                   data-focusable="true"
                   onClick={() => setActiveSection('discover')}
-                  className="rounded-full bg-cyan-400 px-5 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300"
+                  className="px-5 py-2 text-xs"
                 >
-                  Browse Discover
-                </button>
+                  <span>Browse Discover</span>
+                </SlantedPill>
               </div>
             ) : (
               <PosterShelf
@@ -800,11 +801,7 @@ export function App() {
         )}
       </main>
 
-      {toastMessage && (
-        <div className="pointer-events-none fixed bottom-6 right-6 z-50 rounded-full border border-cyan-400/40 bg-[#0b1324]/95 px-4 py-2 text-xs font-bold text-cyan-300 shadow-xl backdrop-blur-md">
-          {toastMessage}
-        </div>
-      )}
+      <StatusToast message={toastMessage} />
 
       {selectedMedia && (
         <DetailsModal

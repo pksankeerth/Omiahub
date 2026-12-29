@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { DownloaderCard } from './DownloaderCard';
 import { BuiltInSourcesManager } from './BuiltInSourcesManager';
+import { CurvedPanel, SlantedPill, SlantedToggle } from './SlantedUi';
 import {
   FluxHubUiPrefs,
   loadUiPrefs,
@@ -560,7 +561,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   return (
     <div className="flex h-full gap-4 overflow-hidden px-5 pb-6 pt-5">
       {/* Left Tabbed Settings Rail */}
-      <div className="flex w-60 shrink-0 flex-col gap-1.5 rounded-2xl border border-white/10 bg-white/5 p-3 backdrop-blur-xl">
+      <CurvedPanel className="flex w-60 shrink-0 flex-col gap-2 p-3.5">
         <p className="px-2 py-1 text-xs font-extrabold uppercase tracking-wider text-slate-400">
           Settings
         </p>
@@ -572,27 +573,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ['sources', 'Sources', Layers],
             ['about', 'About', Info],
           ] as const
-        ).map(([id, label, Icon]) => (
-          <button
-            key={id}
-            type="button"
-            tabIndex={0}
-            data-focusable="true"
-            onClick={() => setTab(id)}
-            className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-              tab === id
-                ? 'bg-[#00E5FF]/20 text-white ring-1 ring-[#00E5FF]/50'
-                : 'text-slate-300 hover:bg-white/10'
-            }`}
-          >
-            <Icon className="h-4 w-4 text-[#00E5FF]" />
-            <span>{label}</span>
-          </button>
-        ))}
-      </div>
+        ).map(([id, label, Icon]) => {
+          const active = tab === id;
+          return (
+            <SlantedPill
+              key={id}
+              tabIndex={0}
+              data-focusable="true"
+              active={active}
+              onClick={() => setTab(id)}
+              innerClassName="w-full justify-start gap-2.5"
+              className="w-full px-3.5 py-2.5 text-left text-xs font-bold"
+            >
+              <Icon className={`h-4 w-4 ${active ? 'text-[#06121E]' : 'text-[#00D4FF]'}`} />
+              <span>{label}</span>
+            </SlantedPill>
+          );
+        })}
+      </CurvedPanel>
 
       {/* Right Detail Pane */}
-      <div className="flex-1 overflow-y-auto rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur-xl no-scrollbar">
+      <CurvedPanel className="flex-1 overflow-y-auto p-6 no-scrollbar">
         {tab === 'appearance' && (
           <div className="flex flex-col gap-5">
             <div>
@@ -605,7 +606,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {[
                 {
                   key: 'highContrastFocus' as const,
-                  title: 'High-Contrast Cyan Focus Ring (#00E5FF)',
+                  title: 'High-Contrast Cyan Focus Ring (#00D4FF)',
                   desc: 'Keep vivid focus outlines visible across all TV buttons and poster cards.',
                 },
                 {
@@ -614,30 +615,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   desc: 'Show tighter 1-line titles and badges below poster artwork.',
                 },
               ].map((opt) => (
-                <div
+                <CurvedPanel
                   key={opt.key}
-                  className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/5 p-4"
+                  tone="subtle"
+                  className="flex items-center justify-between gap-4 p-4"
                 >
                   <div>
                     <p className="text-sm font-bold text-white">{opt.title}</p>
                     <p className="text-xs text-slate-400">{opt.desc}</p>
                   </div>
-                  <button
-                    type="button"
-                    tabIndex={0}
-                    data-focusable="true"
-                    onClick={() => {
-                      const next = { ...uiPrefs, [opt.key]: !uiPrefs[opt.key] };
+                  <SlantedToggle
+                    checked={Boolean(uiPrefs[opt.key])}
+                    label={opt.title}
+                    onChange={(nextVal) => {
+                      const next = { ...uiPrefs, [opt.key]: nextVal };
                       setUiPrefs(next);
                       saveUiPrefs(next);
                     }}
-                    className={`rounded-full px-4 py-1.5 text-xs font-extrabold focus:ring-2 focus:ring-[#00E5FF] ${
-                      uiPrefs[opt.key] ? 'bg-[#00E5FF] text-slate-950' : 'bg-white/10 text-slate-300'
-                    }`}
-                  >
-                    {uiPrefs[opt.key] ? 'On' : 'Off'}
-                  </button>
-                </div>
+                  />
+                </CurvedPanel>
               ))}
             </div>
           </div>
@@ -664,40 +660,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   desc: 'Use hardware decoding on Fire TV, Android TV, and desktop browsers.',
                 },
               ].map((opt) => (
-                <div
+                <CurvedPanel
                   key={opt.key}
-                  className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/5 p-4"
+                  tone="subtle"
+                  className="flex items-center justify-between gap-4 p-4"
                 >
                   <div>
                     <p className="text-sm font-bold text-white">{opt.title}</p>
                     <p className="text-xs text-slate-400">{opt.desc}</p>
                   </div>
-                  <button
-                    type="button"
-                    tabIndex={0}
-                    data-focusable="true"
-                    onClick={() => {
-                      const next = { ...uiPrefs, [opt.key]: !uiPrefs[opt.key] };
+                  <SlantedToggle
+                    checked={Boolean(uiPrefs[opt.key])}
+                    label={opt.title}
+                    onChange={(nextVal) => {
+                      const next = { ...uiPrefs, [opt.key]: nextVal };
                       setUiPrefs(next);
                       saveUiPrefs(next);
                     }}
-                    className={`rounded-full px-4 py-1.5 text-xs font-extrabold focus:ring-2 focus:ring-[#00E5FF] ${
-                      uiPrefs[opt.key] ? 'bg-[#00E5FF] text-slate-950' : 'bg-white/10 text-slate-300'
-                    }`}
-                  >
-                    {uiPrefs[opt.key] ? 'On' : 'Off'}
-                  </button>
-                </div>
+                  />
+                </CurvedPanel>
               ))}
-              <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/5 p-4">
+              <CurvedPanel
+                tone="subtle"
+                className="flex items-center justify-between gap-4 p-4"
+              >
                 <div>
                   <p className="text-sm font-bold text-white">Smart Play Best</p>
                   <p className="text-xs text-slate-400">
                     Cap automatic Play Best quality on slow or metered cellular connections (higher streams remain selectable manually).
                   </p>
                 </div>
-                <button
-                  type="button"
+                <SlantedPill
+                  variant="primary"
                   tabIndex={0}
                   data-focusable="true"
                   onClick={() => {
@@ -707,27 +701,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setUiPrefs(next);
                     saveUiPrefs(next);
                   }}
-                  className="rounded-full bg-[#00E5FF] px-4 py-1.5 text-xs font-extrabold text-slate-950 hover:opacity-90 focus:ring-2 focus:ring-[#00E5FF]"
+                  className="px-4 py-1.5 text-xs"
                 >
-                  {uiPrefs.smartPlayBest === 'auto'
-                    ? 'Auto (720p on slow/cellular, 4K on Wi-Fi)'
-                    : uiPrefs.smartPlayBest === '720p'
-                    ? 'Always cap at 720p (Data Saver)'
-                    : uiPrefs.smartPlayBest === '1080p'
-                    ? 'Always cap at 1080p'
-                    : 'No cap (4K preferred)'} ▾
-                </button>
-              </div>
+                  <span>
+                    {uiPrefs.smartPlayBest === 'auto'
+                      ? 'Auto (720p on slow/cellular, 4K on Wi-Fi)'
+                      : uiPrefs.smartPlayBest === '720p'
+                      ? 'Always cap at 720p (Data Saver)'
+                      : uiPrefs.smartPlayBest === '1080p'
+                      ? 'Always cap at 1080p'
+                      : 'No cap (4K preferred)'} ▾
+                  </span>
+                </SlantedPill>
+              </CurvedPanel>
 
-              <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/5 p-4">
+              <CurvedPanel
+                tone="subtle"
+                className="flex items-center justify-between gap-4 p-4"
+              >
                 <div>
                   <p className="text-sm font-bold text-white">Player Engine</p>
                   <p className="text-xs text-slate-400">
                     Choose Native Media3 (4K/HEVC hardware playback on Fire TV/Android) or Web Player.
                   </p>
                 </div>
-                <button
-                  type="button"
+                <SlantedPill
+                  variant="primary"
                   tabIndex={0}
                   data-focusable="true"
                   onClick={() => {
@@ -737,23 +736,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setUiPrefs(next);
                     saveUiPrefs(next);
                   }}
-                  className="rounded-full bg-[#00E5FF] px-4 py-1.5 text-xs font-extrabold text-slate-950 hover:opacity-90 focus:ring-2 focus:ring-[#00E5FF]"
+                  className="px-4 py-1.5 text-xs"
                 >
-                  {uiPrefs.playerEngine === 'auto'
-                    ? 'Auto (Native on TV/Android)'
-                    : uiPrefs.playerEngine === 'native'
-                    ? 'Native Media3'
-                    : 'Web Player'} ▾
-                </button>
-              </div>
+                  <span>
+                    {uiPrefs.playerEngine === 'auto'
+                      ? 'Auto (Native on TV/Android)'
+                      : uiPrefs.playerEngine === 'native'
+                      ? 'Native Media3'
+                      : 'Web Player'} ▾
+                  </span>
+                </SlantedPill>
+              </CurvedPanel>
 
-              <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/5 p-4">
+              <CurvedPanel
+                tone="subtle"
+                className="flex items-center justify-between gap-4 p-4"
+              >
                 <div>
                   <p className="text-sm font-bold text-white">Default Audio Language</p>
                   <p className="text-xs text-slate-400">Preferred audio track when multiple languages exist.</p>
                 </div>
-                <button
-                  type="button"
+                <SlantedPill
+                  variant="secondary"
                   tabIndex={0}
                   data-focusable="true"
                   onClick={() => {
@@ -763,19 +767,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setUiPrefs(next);
                     saveUiPrefs(next);
                   }}
-                  className="rounded-full bg-white/15 px-4 py-1.5 text-xs font-bold text-white hover:bg-white/25 focus:ring-2 focus:ring-[#00E5FF]"
+                  className="px-4 py-1.5 text-xs"
                 >
-                  {uiPrefs.defaultAudioLang} ▾
-                </button>
-              </div>
+                  <span>{uiPrefs.defaultAudioLang} ▾</span>
+                </SlantedPill>
+              </CurvedPanel>
 
-              <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/5 p-4">
+              <CurvedPanel
+                tone="subtle"
+                className="flex items-center justify-between gap-4 p-4"
+              >
                 <div>
                   <p className="text-sm font-bold text-white">Default Subtitle Language</p>
                   <p className="text-xs text-slate-400">Preferred subtitle track on playback start.</p>
                 </div>
-                <button
-                  type="button"
+                <SlantedPill
+                  variant="secondary"
                   tabIndex={0}
                   data-focusable="true"
                   onClick={() => {
@@ -785,11 +792,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setUiPrefs(next);
                     saveUiPrefs(next);
                   }}
-                  className="rounded-full bg-white/15 px-4 py-1.5 text-xs font-bold text-white hover:bg-white/25 focus:ring-2 focus:ring-[#00E5FF]"
+                  className="px-4 py-1.5 text-xs"
                 >
-                  {uiPrefs.defaultSubtitleLang} ▾
-                </button>
-              </div>
+                  <span>{uiPrefs.defaultSubtitleLang} ▾</span>
+                </SlantedPill>
+              </CurvedPanel>
             </div>
           </div>
         )}
@@ -803,7 +810,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Manage built-in resolvers (1–70), 5s Parallel Gather Mode, personal servers, Stremio add-ons, and Debrid keys.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {(
                   [
                     ['builtin', 'Built-in (1–70)'],
@@ -812,20 +819,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     ['debrid', 'Debrid'],
                   ] as const
                 ).map(([sid, slabel]) => (
-                  <button
+                  <SlantedPill
                     key={sid}
-                    type="button"
                     tabIndex={0}
                     data-focusable="true"
+                    active={sourcesSubTab === sid}
                     onClick={() => setSourcesSubTab(sid)}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-                      sourcesSubTab === sid
-                        ? 'bg-[#00E5FF] text-slate-950'
-                        : 'bg-white/10 text-slate-200 hover:bg-white/20'
-                    }`}
+                    className="px-3.5 py-1.5 text-xs font-bold"
                   >
-                    {slabel}
-                  </button>
+                    <span>{slabel}</span>
+                  </SlantedPill>
                 ))}
               </div>
             </div>
@@ -1186,47 +1189,50 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Sync profiles, servers, add-ons, and keys across TV, web, and mobile.
                 </p>
               </div>
-              <button
-                type="button"
+              <SlantedPill
+                variant="secondary"
                 tabIndex={0}
                 data-focusable="true"
                 onClick={onOpenProfiles}
-                className="rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/20 focus:ring-2 focus:ring-[#00E5FF] focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+                className="px-3.5 py-1.5 text-xs"
               >
-                Profiles ({profiles.length})
-              </button>
+                <span>Profiles ({profiles.length})</span>
+              </SlantedPill>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] p-2.5">
-              <button
+            <CurvedPanel
+              tone="subtle"
+              className="flex flex-wrap items-center gap-2.5 p-2.5"
+            >
+              <SlantedPill
                 ref={fullQrBtnRef}
-                type="button"
+                variant="primary"
                 tabIndex={0}
                 data-initial-focus="true"
                 data-focusable="true"
                 onClick={() => setFullQrOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-cyan-400 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300 focus:ring-2 focus:ring-white focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+                className="px-4 py-2 text-xs"
               >
                 <Maximize2 className="h-3.5 w-3.5" />
                 <span>Full QR Screen</span>
-              </button>
+              </SlantedPill>
 
-              <button
-                type="button"
+              <SlantedPill
+                variant="secondary"
                 tabIndex={0}
                 data-focusable="true"
                 disabled={syncing || !firebaseUser}
                 onClick={() => {
                   if (firebaseUser) handlePullVault(firebaseUser);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-4 py-2 text-xs font-bold text-white hover:bg-white/25 disabled:opacity-45 focus:ring-2 focus:ring-[#00E5FF] focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+                className="px-4 py-2 text-xs"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
                 <span>{syncing ? 'Syncing...' : 'Sync Now'}</span>
-              </button>
+              </SlantedPill>
 
-              <button
-                type="button"
+              <SlantedPill
+                variant="secondary"
                 tabIndex={0}
                 data-focusable="true"
                 onClick={() => {
@@ -1237,17 +1243,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   );
                   firstFocusable?.focus();
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-500/10 px-3.5 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-500/20 focus:ring-2 focus:ring-[#00E5FF] focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+                className="px-3.5 py-2 text-xs"
               >
-                <Check className="h-3.5 w-3.5" />
+                <Check className="h-3.5 w-3.5 text-[#00D4FF]" />
                 <span className="max-w-[220px] truncate">
                   {firebaseUser ? `Cloud Vault (${firebaseUser.email})` : 'Cloud Vault (Not Signed In)'}
                 </span>
-              </button>
+              </SlantedPill>
 
               {firebaseUser && (
-                <button
-                  type="button"
+                <SlantedPill
+                  variant="danger"
                   tabIndex={0}
                   data-focusable="true"
                   onClick={() => {
@@ -1256,13 +1262,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setCloudStatus('Signed out cleanly.');
                     setAuthError(null);
                   }}
-                  className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-rose-500/20 hover:text-rose-200 focus:ring-2 focus:ring-[#00E5FF] focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+                  className="ml-auto px-4 py-2 text-xs"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>Sign Out</span>
-                </button>
+                </SlantedPill>
               )}
-            </div>
+            </CurvedPanel>
 
             {cloudEmptyBannerEmail && (
               <div className="flex items-start gap-3 rounded-2xl border border-amber-400/40 bg-amber-500/12 px-4 py-3 text-xs leading-relaxed text-amber-100">
@@ -1288,7 +1294,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {/* Main 2-Column Layout: Left QR Companion Card | Right Quick-Add TV Keyboard Cards */}
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               {/* Left Card: Mobile QR Companion + Sync Badge */}
-              <div className="flex flex-col justify-between gap-4 rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-cyan-500/10 via-white/[0.04] to-slate-950/60 p-5">
+              <CurvedPanel
+                tone="cyan"
+                className="flex flex-col justify-between gap-4 p-5"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <QrCode className="h-5 w-5 text-cyan-300" />
@@ -1452,8 +1461,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </button>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
+                      <SlantedPill
+                        variant="primary"
                         tabIndex={0}
                         data-focusable="true"
                         disabled={syncing || !email.trim() || !password}
@@ -1468,12 +1477,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             setSyncing(false);
                           }
                         }}
-                        className="rounded-full bg-cyan-400 px-4 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-cyan-300 disabled:opacity-50 focus:ring-2 focus:ring-[#00E5FF] focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+                        className="px-4 py-1.5 text-xs"
                       >
-                        {syncing ? 'Signing In...' : 'Sign In'}
-                      </button>
-                      <button
-                        type="button"
+                        <span>{syncing ? 'Signing In...' : 'Sign In'}</span>
+                      </SlantedPill>
+                      <SlantedPill
+                        variant="secondary"
                         tabIndex={0}
                         data-focusable="true"
                         disabled={syncing || !email.trim() || password.length < 6}
@@ -1491,18 +1500,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             setSyncing(false);
                           }
                         }}
-                        className="rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-bold text-white hover:bg-white/20 disabled:opacity-50 focus:ring-2 focus:ring-[#00E5FF] focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+                        className="px-4 py-1.5 text-xs"
                       >
-                        Create New User
-                      </button>
+                        <span>Create New User</span>
+                      </SlantedPill>
                     </div>
                   </div>
                 )}
                 </div>
-              </div>
+              </CurvedPanel>
 
               {/* Right Card: Quick-Add TV Keyboard Cards */}
-              <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+              <CurvedPanel tone="subtle" className="flex flex-col gap-3 p-5">
                 <div>
                   <h3 className="text-sm font-extrabold text-white">Quick-Add with TV Keyboard</h3>
                   <p className="text-[11px] text-slate-400">
@@ -1582,7 +1591,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   </button>
                 </div>
-              </div>
+              </CurvedPanel>
             </div>
 
             {qrStatus && (
@@ -1592,7 +1601,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
 
             {/* Config Backup (Moved from retired Devices & backup tab) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+            <CurvedPanel
+              tone="subtle"
+              className="flex flex-wrap items-center justify-between gap-3 p-4"
+            >
               <div>
                 <h3 className="text-sm font-extrabold text-white">Config Backup (fluxhub_config.json)</h3>
                 <p className="text-xs text-slate-400">
@@ -1600,26 +1612,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </p>
               </div>
               <div className="flex gap-2">
-                <button
-                  type="button"
+                <SlantedPill
+                  variant="secondary"
                   tabIndex={0}
                   data-focusable="true"
                   onClick={handleExportJson}
-                  className="flex items-center gap-1.5 rounded-full bg-white/15 px-4 py-2 text-xs font-bold text-white hover:bg-white/25 focus:ring-2 focus:ring-[#00E5FF] focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+                  className="px-4 py-2 text-xs"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Export JSON</span>
-                </button>
-                <button
-                  type="button"
+                </SlantedPill>
+                <SlantedPill
+                  variant="primary"
                   tabIndex={0}
                   data-focusable="true"
                   onClick={() => importInputRef.current?.click()}
-                  className="flex items-center gap-1.5 rounded-full bg-cyan-400 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300 focus:ring-2 focus:ring-white focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+                  className="px-4 py-2 text-xs"
                 >
                   <Upload className="h-3.5 w-3.5" />
                   <span>Import JSON</span>
-                </button>
+                </SlantedPill>
                 <input
                   ref={importInputRef}
                   type="file"
@@ -1629,7 +1641,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   tabIndex={-1}
                 />
               </div>
-            </div>
+            </CurvedPanel>
           </div>
         )}
 
@@ -1637,31 +1649,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="flex flex-col gap-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-col gap-1.5">
-                <h2 className="text-xl font-extrabold text-white">OmiaHub Web</h2>
-                <p className="text-xs text-slate-300">Version 0.3.25 (Aligned with OmiaHub Fire TV v0.5.50 · Build 55)</p>
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-xl font-extrabold text-white">OmiaHub Web</h2>
+                  <span className="omia-badge-slanted px-2.5 py-0.5 text-[10px]">
+                    <span>v0.5.51 · Build 56</span>
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300">Version 0.3.26 (Aligned with OmiaHub Fire TV v0.5.51 · Build 56)</p>
                 <p className="text-xs text-slate-400">
                   React + TypeScript + Vite + Tailwind CSS + hls.js · 100% Ad-Free
                 </p>
               </div>
               {typeof (window as unknown as { FluxHubAndroid?: { checkForUpdates?: () => void } })
                 .FluxHubAndroid?.checkForUpdates === 'function' && (
-                <button
-                  type="button"
+                <SlantedPill
+                  variant="primary"
                   onClick={() =>
                     (
                       window as unknown as { FluxHubAndroid: { checkForUpdates: () => void } }
                     ).FluxHubAndroid.checkForUpdates()
                   }
-                  className="flex items-center gap-1.5 rounded-full bg-cyan-400 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300"
+                  className="px-4 py-2 text-xs"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span>Check for Android / Fire TV Update</span>
-                </button>
+                </SlantedPill>
               )}
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-cyan-300">
+            <CurvedPanel tone="subtle" className="p-4">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#38E8FF]">
                 Disclaimer &amp; Sources Notice
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
@@ -1670,19 +1687,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 exclusively from user-configured sources, personal servers (Emby, Jellyfin, WebDAV),
                 Xtream Codes / IPTV playlists, Stremio addons, or public metadata APIs (TMDB).
               </p>
-            </div>
+            </CurvedPanel>
 
             <DownloaderCard />
           </div>
         )}
-      </div>
+      </CurvedPanel>
 
       {overwriteConfirm && firebaseUser && (
         <div
           data-modal-root="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
         >
-          <div className="w-full max-w-md rounded-3xl border border-amber-400/40 bg-[#0b1324] p-6 shadow-2xl">
+          <div className="omia-modal w-full max-w-md border-amber-400/40 p-6">
             <div className="mb-3 flex items-center gap-2.5 text-amber-300">
               <AlertTriangle className="h-5 w-5 shrink-0" />
               <h3 className="text-base font-extrabold text-white">Overwrite Cloud Vault?</h3>
@@ -1718,7 +1735,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           data-modal-root="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
         >
-          <div className="flex w-full max-w-md flex-col items-center rounded-3xl border border-cyan-400/35 bg-[#0b1324] p-6 text-center shadow-2xl">
+          <div className="omia-modal flex w-full max-w-md flex-col items-center p-6 text-center">
             <p className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-cyan-300">
               Mobile Companion Pairing
             </p>
@@ -1765,26 +1782,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
 
             <div className="mt-5 flex w-full justify-center gap-3">
-              <button
+              <SlantedPill
                 ref={fullQrModalRefreshRef}
-                type="button"
+                variant="primary"
                 tabIndex={0}
                 data-focusable="true"
                 onClick={handleRefreshQr}
-                className="inline-flex items-center gap-1.5 rounded-full bg-cyan-400 px-5 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300 focus:ring-2 focus:ring-white focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+                className="px-5 py-2 text-xs"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>{pairingState === 'error' ? 'Retry' : 'Refresh QR'}</span>
-              </button>
-              <button
-                type="button"
+              </SlantedPill>
+              <SlantedPill
+                variant="secondary"
                 tabIndex={0}
                 data-focusable="true"
                 onClick={() => setFullQrOpen(false)}
-                className="rounded-full border border-white/20 bg-white/10 px-5 py-2 text-xs font-bold text-white hover:bg-white/20 focus:ring-2 focus:ring-[#00E5FF] focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+                className="px-5 py-2 text-xs"
               >
-                Back
-              </button>
+                <span>Back</span>
+              </SlantedPill>
             </div>
           </div>
         </div>
@@ -1795,7 +1812,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           data-modal-root="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
         >
-          <div className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#0b1324] p-6 shadow-2xl">
+          <div className="omia-modal w-full max-w-sm p-6">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-base font-extrabold text-white">Choose Media Server</h3>
               <button
@@ -1835,7 +1852,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           data-modal-root="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
         >
-          <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#0b1324] p-6 shadow-2xl">
+          <div className="omia-modal w-full max-w-md p-6">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-base font-extrabold text-white">Quick-Add Stremio Add-on</h3>
               <button
@@ -1907,7 +1924,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           data-modal-root="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
         >
-          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-white/15 bg-[#0b1324] p-6 shadow-2xl no-scrollbar">
+          <div className="omia-modal max-h-[85vh] w-full max-w-lg overflow-y-auto p-6 no-scrollbar">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-base font-extrabold text-white">Debrid / Metadata Keys</h3>
               <button
@@ -1975,7 +1992,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           data-modal-root="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
         >
-          <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#0b1324] p-6 shadow-2xl">
+          <div className="omia-modal w-full max-w-md p-6">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-base font-extrabold text-white">Paste Raw JSON / Code</h3>
               <button
@@ -2035,21 +2052,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onSaveIptv({ mode: iptvMode, m3uUrl, xtreamHost, xtreamUser, xtreamPass, epgUrl: epgUrl.trim() });
               setShowIptvModal(false);
             }}
-            className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0b1324] p-6 shadow-2xl"
+            className="omia-modal w-full max-w-md p-6"
           >
             <h3 className="mb-3 text-lg font-extrabold text-white">IPTV VOD / Live TV Configuration</h3>
             <div className="mb-3 flex gap-2">
               {(['m3u', 'xtream'] as const).map((m) => (
-                <button
+                <SlantedPill
                   key={m}
-                  type="button"
+                  active={iptvMode === m}
                   onClick={() => setIptvMode(m)}
-                  className={`rounded-full px-3 py-1 text-xs font-bold ${
-                    iptvMode === m ? 'bg-cyan-400 text-slate-950' : 'bg-white/10 text-slate-300'
-                  }`}
+                  className="px-3.5 py-1 text-xs font-bold"
                 >
-                  {m === 'm3u' ? 'M3U URL' : 'Xtream Codes'}
-                </button>
+                  <span>{m === 'm3u' ? 'M3U URL' : 'Xtream Codes'}</span>
+                </SlantedPill>
               ))}
             </div>
             <div className="flex flex-col gap-2.5">
@@ -2130,8 +2145,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
+              <SlantedPill
+                variant="secondary"
                 disabled={iptvTesting}
                 onClick={async () => {
                   setIptvTesting(true);
@@ -2145,22 +2160,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   setIptvTesting(false);
                   setIptvTestResult({ ok: res.ok, text: res.message });
                 }}
-                className="rounded-full border border-cyan-400/60 bg-cyan-400/10 px-4 py-2 text-xs font-bold text-cyan-300"
+                className="px-4 py-2 text-xs"
               >
-                {iptvTesting ? 'Testing...' : 'Test Connection'}
-              </button>
+                <span>{iptvTesting ? 'Testing...' : 'Test Connection'}</span>
+              </SlantedPill>
 
               <div className="flex gap-2">
-                <button
-                  type="button"
+                <SlantedPill
+                  variant="secondary"
                   onClick={() => setShowIptvModal(false)}
-                  className="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-slate-200"
+                  className="px-4 py-2 text-xs"
                 >
-                  Cancel
-                </button>
-                <button type="submit" className="rounded-full bg-cyan-400 px-5 py-2 text-xs font-extrabold text-slate-950">
-                  Save
-                </button>
+                  <span>Cancel</span>
+                </SlantedPill>
+                <SlantedPill
+                  type="submit"
+                  variant="primary"
+                  className="px-5 py-2 text-xs"
+                >
+                  <span>Save</span>
+                </SlantedPill>
               </div>
             </div>
           </form>

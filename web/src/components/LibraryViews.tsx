@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, X } from 'lucide-react';
+import { SlantedPill } from './SlantedUi';
 import { ServerConnection, ServerType } from '../types';
 import { authenticatePersonalServer, testPersonalServerConnection } from '../services/streamResolver';
 
@@ -162,18 +163,18 @@ export const ServerLoginModal: React.FC<{
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0b1324] p-6 shadow-2xl"
+        className="omia-modal w-full max-w-md p-6"
       >
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-extrabold text-white">{label} Server Configuration</h3>
-          <button
-            type="button"
+          <SlantedPill
+            variant="secondary"
             onClick={onClose}
-            className="rounded-full bg-white/10 p-1.5 text-slate-300 hover:bg-white/20"
+            className="px-2 py-1.5"
             aria-label="Cancel"
           >
-            <X className="h-4 w-4" />
-          </button>
+            <X className="h-3.5 w-3.5" />
+          </SlantedPill>
         </div>
 
         <div className="flex flex-col gap-3">
@@ -231,30 +232,31 @@ export const ServerLoginModal: React.FC<{
           )}
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
+            <SlantedPill
+              variant="secondary"
               disabled={testing}
               onClick={handleTest}
-              className="rounded-full border border-cyan-400/60 bg-cyan-400/10 px-4 py-2 text-xs font-bold text-cyan-300 hover:bg-cyan-400/20 disabled:opacity-60"
+              className="px-4 py-2 text-xs"
             >
-              {testing ? 'Testing...' : 'Test Connection'}
-            </button>
+              <span>{testing ? 'Testing...' : 'Test Connection'}</span>
+            </SlantedPill>
 
             <div className="flex gap-2">
-              <button
-                type="button"
+              <SlantedPill
+                variant="secondary"
                 onClick={onClose}
-                className="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-white/20"
+                className="px-4 py-2 text-xs"
               >
-                Cancel
-              </button>
-              <button
+                <span>Cancel</span>
+              </SlantedPill>
+              <SlantedPill
                 type="submit"
+                variant="primary"
                 disabled={working}
-                className="rounded-full bg-cyan-400 px-5 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300 disabled:opacity-60"
+                className="px-5 py-2 text-xs"
               >
-                {working ? 'Saving...' : 'Save'}
-              </button>
+                <span>{working ? 'Saving...' : 'Save'}</span>
+              </SlantedPill>
             </div>
           </div>
         </div>

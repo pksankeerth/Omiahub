@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./styles/slantedUi.css";
 
 @layer base {
   html,
@@ -31,6 +32,17 @@ select:focus,
 [role="button"]:focus,
 [data-focusable="true"]:focus,
 [tabindex="0"]:focus {
-  outline: 2.5px solid #00E5FF;
+  outline: 2.5px solid #00d4ff;
   outline-offset: 2px;
+}
+
+.omia-pill:focus-visible,
+.omia-pill:focus,
+.omia-card:focus-visible,
+.omia-card:focus,
+.omia-poster-btn:focus-visible,
+.omia-poster-btn:focus,
+.omia-toggle:focus-visible,
+.omia-toggle:focus {
+  outline: none;
 }

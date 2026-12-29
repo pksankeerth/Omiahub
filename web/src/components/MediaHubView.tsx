@@ -38,6 +38,7 @@ import {
 import { testDebridApiKey, testStremioManifest } from '../services/streamResolver';
 import { DownloaderCard } from './DownloaderCard';
 import { SendToTvCard, TvLinkReceiver } from './TvTransferPanel';
+import { CurvedPanel, SlantedPill, SlantedToggle } from './SlantedUi';
 
 interface MediaHubViewProps {
   profiles: FloxProfile[];
@@ -124,7 +125,7 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Layers className="h-6 w-6 text-cyan-400" />
+          <Layers className="h-6 w-6 text-[#00D4FF]" />
           <div>
             <h1 className="text-2xl font-extrabold text-white">MediaHUB</h1>
             <p className="text-xs text-slate-400">
@@ -133,7 +134,7 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
           {(
             [
               ['qr', 'Send to TV / Link', QrCode],
@@ -142,30 +143,29 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
               ['backup', 'Backup & Restore', Download],
             ] as const
           ).map(([id, label, Icon]) => (
-            <button
+            <SlantedPill
               key={id}
-              type="button"
+              active={section === id}
               onClick={() => setSection(id)}
-              className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                section === id
-                  ? 'bg-cyan-400 text-slate-950'
-                  : 'bg-white/10 text-slate-200 hover:bg-white/20'
-              }`}
+              className="px-3.5 py-1.5 text-xs font-bold"
             >
               <Icon className="h-3.5 w-3.5" />
               <span>{label}</span>
-            </button>
+            </SlantedPill>
           ))}
         </div>
       </div>
 
       {/* Firebase Cloud Sync Bar (Always visible at top of MediaHUB) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-400/25 bg-gradient-to-r from-cyan-500/10 via-slate-900/70 to-slate-950/90 px-4 py-3">
+      <CurvedPanel
+        tone="cyan"
+        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+      >
         <div className="flex items-center gap-2.5">
-          <Cloud className="h-4 w-4 text-cyan-400" />
+          <Cloud className="h-4 w-4 text-[#00D4FF]" />
           <div>
             <p className="text-xs font-extrabold text-white">
-              Firebase Cloud Sync · <span className="text-cyan-300">my-streaming-apps-cloud</span>
+              Firebase Cloud Sync · <span className="text-[#38E8FF]">my-streaming-apps-cloud</span>
             </p>
             <p className="text-[11px] text-slate-400">
               Active Sync ID: <strong className="text-white">{syncIdInput || 'Not set'}</strong>
@@ -178,22 +178,22 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
             value={syncIdInput}
             onChange={(e) => setSyncIdInput(e.target.value.toUpperCase())}
             placeholder="Sync ID (e.g. FH-7X9K2M)"
-            className="w-40 rounded-xl border border-white/15 bg-black/30 px-3 py-1.5 text-xs font-bold tracking-wider text-white outline-none focus:border-cyan-400"
+            className="w-40 rounded-xl border border-white/15 bg-black/30 px-3 py-1.5 text-xs font-bold tracking-wider text-white outline-none focus:border-[#00D4FF]"
           />
-          <button
-            type="button"
+          <SlantedPill
+            variant="secondary"
             onClick={() => {
               const id = generateNewCloudSyncId();
               setSyncIdInput(id);
               setCloudSyncId(id);
               setQrStatus(`Generated Sync ID: ${id}`);
             }}
-            className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-slate-200 hover:bg-white/20"
+            className="px-3 py-1.5 text-[11px]"
           >
-            New ID
-          </button>
-          <button
-            type="button"
+            <span>New ID</span>
+          </SlantedPill>
+          <SlantedPill
+            variant="primary"
             disabled={cloudBusy}
             onClick={async () => {
               const id = (syncIdInput || generateNewCloudSyncId()).trim().toUpperCase();
@@ -218,13 +218,13 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
                 setCloudBusy(false);
               }
             }}
-            className="flex items-center gap-1 rounded-full bg-cyan-400 px-3.5 py-1.5 text-[11px] font-extrabold text-slate-950 hover:bg-cyan-300 disabled:opacity-50"
+            className="px-3.5 py-1.5 text-[11px]"
           >
             <Upload className="h-3 w-3" />
             <span>Push to Cloud</span>
-          </button>
-          <button
-            type="button"
+          </SlantedPill>
+          <SlantedPill
+            variant="secondary"
             disabled={cloudBusy || !syncIdInput.trim()}
             onClick={async () => {
               const id = syncIdInput.trim().toUpperCase();
@@ -246,13 +246,13 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
                 setCloudBusy(false);
               }
             }}
-            className="flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-white/20 disabled:opacity-50"
+            className="px-3.5 py-1.5 text-[11px]"
           >
             <Download className="h-3 w-3" />
             <span>Pull from Cloud</span>
-          </button>
+          </SlantedPill>
         </div>
-      </div>
+      </CurvedPanel>
 
       {qrStatus && (
         <div className="rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-4 py-2.5 text-xs font-semibold text-cyan-200">
@@ -290,16 +290,16 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
       )}
 
       {section === 'stremio' && (
-        <div className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/5 p-5">
+        <CurvedPanel tone="subtle" className="flex flex-col gap-4 p-5">
           <div className="flex flex-wrap gap-2">
             <input
               value={newAddonUrl}
               onChange={(e) => setNewAddonUrl(e.target.value)}
               placeholder="https://example.com/manifest.json"
-              className="min-w-[260px] flex-1 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-cyan-400"
+              className="min-w-[260px] flex-1 rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-sm text-white outline-none focus:border-[#00D4FF]"
             />
-            <button
-              type="button"
+            <SlantedPill
+              variant="secondary"
               disabled={testingAddon}
               onClick={async () => {
                 setTestingAddon(true);
@@ -309,12 +309,12 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
                   res.ok ? `Valid manifest: ${res.name} v${res.version}` : res.error || 'Invalid manifest'
                 );
               }}
-              className="rounded-full border border-cyan-400/60 bg-cyan-400/10 px-4 py-2 text-xs font-bold text-cyan-300"
+              className="px-4 py-2 text-xs"
             >
-              {testingAddon ? 'Testing...' : 'Test Manifest'}
-            </button>
-            <button
-              type="button"
+              <span>{testingAddon ? 'Testing...' : 'Test Manifest'}</span>
+            </SlantedPill>
+            <SlantedPill
+              variant="primary"
               onClick={async () => {
                 const clean = newAddonUrl.trim();
                 if (!clean.startsWith('http')) {
@@ -333,10 +333,10 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
                 setNewAddonUrl('');
                 setAddonStatus(`Added ${next.name}.`);
               }}
-              className="rounded-full bg-cyan-400 px-5 py-2 text-xs font-extrabold text-slate-950"
+              className="px-5 py-2 text-xs"
             >
-              Add Addon
-            </button>
+              <span>Add Addon</span>
+            </SlantedPill>
           </div>
           {addonStatus && <p className="text-xs font-semibold text-cyan-300">{addonStatus}</p>}
           <div className="flex flex-col gap-2">
@@ -374,19 +374,15 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
                   >
                     <ArrowDown className="h-3.5 w-3.5" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() =>
+                  <SlantedToggle
+                    checked={addon.enabled}
+                    label={`Toggle ${addon.name}`}
+                    onChange={() =>
                       onSaveAddons(
                         stremioAddons.map((a) => (a.id === addon.id ? { ...a, enabled: !a.enabled } : a))
                       )
                     }
-                    className={`rounded-full px-3 py-1 text-[11px] font-bold ${
-                      addon.enabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/10 text-slate-400'
-                    }`}
-                  >
-                    {addon.enabled ? 'Active' : 'Disabled'}
-                  </button>
+                  />
                   <button
                     type="button"
                     onClick={() => onSaveAddons(stremioAddons.filter((a) => a.id !== addon.id))}
@@ -398,7 +394,7 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
               </div>
             ))}
           </div>
-        </div>
+        </CurvedPanel>
       )}
 
       {section === 'debrid' && (
@@ -509,7 +505,10 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
       )}
 
       {section === 'backup' && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-5">
+        <CurvedPanel
+          tone="subtle"
+          className="flex flex-wrap items-center justify-between gap-3 p-5"
+        >
           <div>
             <h2 className="text-sm font-extrabold text-white">Config Backup & Restore (fluxhub_config.json)</h2>
             <p className="text-xs text-slate-400">
@@ -517,21 +516,23 @@ export const MediaHubView: React.FC<MediaHubViewProps> = ({
             </p>
           </div>
           <div className="flex gap-2">
-            <button
-              type="button"
+            <SlantedPill
+              variant="secondary"
               onClick={handleExportJson}
-              className="flex items-center gap-1.5 rounded-full bg-white/15 px-4 py-2 text-xs font-bold text-white hover:bg-white/25"
+              className="px-4 py-2 text-xs"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Export JSON</span>
-            </button>
-            <label className="flex cursor-pointer items-center gap-1.5 rounded-full bg-cyan-400 px-4 py-2 text-xs font-extrabold text-slate-950">
-              <Upload className="h-3.5 w-3.5" />
-              <span>Import JSON</span>
+            </SlantedPill>
+            <label className="omia-pill omia-pill-primary cursor-pointer px-4 py-2 text-xs">
+              <span className="omia-pill-inner">
+                <Upload className="h-3.5 w-3.5" />
+                <span>Import JSON</span>
+              </span>
               <input type="file" accept=".json,application/json" onChange={handleImportFile} className="hidden" />
             </label>
           </div>
-        </div>
+        </CurvedPanel>
       )}
     </div>
   );

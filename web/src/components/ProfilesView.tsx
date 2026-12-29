@@ -30,6 +30,7 @@ import {
   ProfileAvatarVisual,
   STYLIZED_AVATARS,
 } from './profileAvatars';
+import { CurvedPanel, SlantedPill, SlantedToggle } from './SlantedUi';
 
 const LATEST_APK_URL =
   'https://github.com/pksankeerth/fluxhub/releases/latest/download/fluxhub-release.apk';
@@ -258,11 +259,15 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           Who&apos;s watching?
         </h1>
         {updatePill && (
-          <div className="mt-3 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-cyan-400/35 bg-cyan-500/12 px-3.5 py-1.5 text-[11px] shadow-lg backdrop-blur-md">
-            <span className="inline-flex items-center gap-1.5 font-bold text-cyan-200">
-              <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
-              <span>Update Available · v{updatePill.version}</span>
+          <CurvedPanel
+            tone="cyan"
+            className="mt-3 inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-2 text-[11px] shadow-lg"
+          >
+            <span className="omia-badge-slanted px-2.5 py-0.5 text-[10px]">
+              <Sparkles className="h-3 w-3" />
+              <span>v{updatePill.version}</span>
             </span>
+            <span className="font-bold text-slate-100">Update Available</span>
             {isAndroidOrFireTv ? (
               <a
                 href={apkDownloadUrl}
@@ -270,33 +275,35 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                 rel="noopener noreferrer"
                 tabIndex={0}
                 data-focusable="true"
-                className="inline-flex items-center gap-1 rounded-full bg-cyan-400 px-3 py-1 text-[11px] font-extrabold text-slate-950 outline-none transition hover:bg-cyan-300 focus:ring-2 focus:ring-white"
+                className="omia-pill omia-pill-primary px-3 py-1 text-[11px]"
               >
-                <Download className="h-3 w-3" />
-                <span>Download APK</span>
+                <span className="omia-pill-inner">
+                  <Download className="h-3 w-3" />
+                  <span>Download APK</span>
+                </span>
               </a>
             ) : (
-              <button
-                type="button"
+              <SlantedPill
+                variant="primary"
                 tabIndex={0}
                 data-focusable="true"
                 onClick={onUpdateAndReload}
-                className="inline-flex items-center gap-1 rounded-full bg-cyan-400 px-3 py-1 text-[11px] font-extrabold text-slate-950 outline-none transition hover:bg-cyan-300 focus:ring-2 focus:ring-white"
+                className="px-3 py-1 text-[11px]"
               >
                 <RefreshCw className="h-3 w-3" />
-                <span>Update & Reload</span>
-              </button>
+                <span>Update Now</span>
+              </SlantedPill>
             )}
-            <button
-              type="button"
+            <SlantedPill
+              variant="secondary"
               tabIndex={0}
               data-focusable="true"
               onClick={onDismissUpdatePill}
-              className="rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-slate-200 outline-none transition hover:bg-white/20 focus:ring-2 focus:ring-white"
+              className="px-2.5 py-1 text-[11px]"
             >
-              Later
-            </button>
-          </div>
+              <span>Later</span>
+            </SlantedPill>
+          </CurvedPanel>
         )}
       </header>
 
@@ -337,7 +344,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                     onSelectProfile(p, false);
                   }
                 }}
-                className="group relative flex min-h-[17.5rem] w-56 flex-col justify-between rounded-[1.75rem] border-2 border-white/12 bg-white/[0.045] p-4 text-left shadow-2xl backdrop-blur-xl transition-all duration-200 hover:scale-[1.03] hover:border-white hover:bg-white/[0.08] hover:shadow-[0_0_30px_rgba(0,229,255,0.3)] focus:scale-[1.03] focus:border-white focus:bg-white/[0.08] focus:outline-none focus:ring-4 focus:ring-white/85 focus:shadow-[0_0_36px_rgba(0,229,255,0.45)] sm:min-h-[19rem] sm:w-60 sm:p-5"
+                className="omia-card group relative flex min-h-[17.5rem] w-56 flex-col justify-between !rounded-[1.35rem] p-4 text-left shadow-2xl backdrop-blur-xl sm:min-h-[19rem] sm:w-60 sm:p-5"
               >
                 {/* Top Row: Name + Role Badge (left) | Gold PIN Badge (right) */}
                 <div className="flex items-start justify-between gap-2">
@@ -406,7 +413,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
             data-profile-card="true"
             data-focusable="true"
             onClick={() => openEditor(null)}
-            className="group flex min-h-[17.5rem] w-56 flex-col items-center justify-between rounded-[1.75rem] border-2 border-dashed border-white/20 bg-white/[0.025] p-4 text-center shadow-xl transition-all duration-200 hover:scale-[1.03] hover:border-white hover:bg-white/[0.07] hover:shadow-[0_0_28px_rgba(0,229,255,0.28)] focus:scale-[1.03] focus:border-white focus:bg-white/[0.07] focus:outline-none focus:ring-4 focus:ring-white/85 focus:shadow-[0_0_32px_rgba(0,229,255,0.4)] sm:min-h-[19rem] sm:w-60 sm:p-5"
+            className="omia-card group flex min-h-[17.5rem] w-56 flex-col items-center justify-between !rounded-[1.35rem] !border-dashed border-white/25 bg-white/[0.025] p-4 text-center shadow-xl sm:min-h-[19rem] sm:w-60 sm:p-5"
           >
             <div className="flex w-full items-center justify-between">
               <span className="text-base font-extrabold text-slate-200">Add Profile</span>
@@ -427,19 +434,16 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
 
         {/* Centered Manage Profiles Pill */}
         <div className="mt-8 flex justify-center">
-          <button
-            type="button"
+          <SlantedPill
             tabIndex={0}
             data-focusable="true"
+            active={managing}
+            variant={managing ? 'active' : 'secondary'}
             onClick={() => setManaging(!managing)}
-            className={`rounded-full px-7 py-2.5 text-xs font-extrabold tracking-wide outline-none transition focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-[#050810] ${
-              managing
-                ? 'bg-[#00E5FF] text-slate-950 shadow-lg shadow-cyan-500/30'
-                : 'border border-white/20 bg-white/10 text-slate-100 hover:border-white/40 hover:bg-white/20'
-            }`}
+            className="px-7 py-2.5 text-xs font-extrabold tracking-wide"
           >
-            {managing ? 'Done managing' : 'Manage profiles'}
-          </button>
+            <span>{managing ? 'Done managing' : 'Manage profiles'}</span>
+          </SlantedPill>
         </div>
       </main>
 
@@ -459,16 +463,16 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           Choose
         </span>
         <span className="text-slate-600">·</span>
-        <button
-          type="button"
+        <SlantedPill
+          variant="secondary"
           tabIndex={0}
           data-focusable="true"
           onClick={() => setShowReleaseNotes(true)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-300 outline-none transition hover:bg-emerald-500/25 focus:ring-2 focus:ring-emerald-400"
+          className="px-3.5 py-1 text-[11px]"
         >
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          <span>OmiaHub v0.5.50 (Build 55) · Release Notes</span>
-        </button>
+          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+          <span>OmiaHub v0.5.51 (Build 56) · Release Notes</span>
+        </SlantedPill>
       </footer>
 
       {/* Release Notes Modal */}
@@ -477,41 +481,44 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           data-modal-root="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
         >
-          <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#0b1324] p-6 shadow-2xl">
+          <div className="omia-modal w-full max-w-md p-6">
             <div className="mb-3 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-emerald-400" />
+              <div className="flex items-center gap-2.5">
+                <span className="omia-badge-slanted px-2.5 py-0.5 text-[10px]">
+                  <Sparkles className="h-3 w-3" />
+                  <span>v0.5.51</span>
+                </span>
                 <h2 className="text-base font-extrabold text-white">
-                  OmiaHub v0.5.50 (Build 55)
+                  Build 56 · Release Notes
                 </h2>
               </div>
-              <button
-                type="button"
+              <SlantedPill
+                variant="secondary"
                 tabIndex={0}
                 data-focusable="true"
                 onClick={() => setShowReleaseNotes(false)}
-                className="rounded-full bg-white/10 p-1.5 text-slate-300 outline-none focus:ring-2 focus:ring-[#00E5FF]"
+                className="px-2 py-1.5"
               >
-                <X className="h-4 w-4" />
-              </button>
+                <X className="h-3.5 w-3.5" />
+              </SlantedPill>
             </div>
-            <p className="mb-3 text-xs font-semibold text-cyan-300">Web v0.3.25 · What&apos;s New</p>
+            <p className="mb-3 text-xs font-semibold text-[#38E8FF]">Web v0.3.26 · What&apos;s New</p>
             <ul className="space-y-2 text-xs text-slate-300">
+              <li>• Slanted cyan pill &amp; curved-rectangle dark glass UI across navigation, filters, modals, and Settings.</li>
               <li>• Branded OmiaHub profile gate with time-of-day greeting and tall profile cards.</li>
               <li>• Role badges (ADMIN / KID / MEMBER), gold PIN lock indicator, and access pills.</li>
               <li>• 28 illustrated character &amp; stylized avatars, 36 icons, and custom avatar URLs.</li>
-              <li>• Cleaner Settings rail with streamlined Reading defaults.</li>
             </ul>
             <div className="mt-5 flex justify-end">
-              <button
-                type="button"
+              <SlantedPill
+                variant="primary"
                 tabIndex={0}
                 data-focusable="true"
                 onClick={() => setShowReleaseNotes(false)}
-                className="rounded-full bg-[#00E5FF] px-5 py-2 text-xs font-extrabold text-slate-950 outline-none focus:ring-2 focus:ring-white"
+                className="px-5 py-2 text-xs"
               >
-                Close
-              </button>
+                <span>Close</span>
+              </SlantedPill>
             </div>
           </div>
         </div>
@@ -523,7 +530,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           data-modal-root="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
         >
-          <div className="w-full max-w-xs rounded-3xl border border-white/15 bg-[#0b1324] p-6 text-center shadow-2xl">
+          <div className="omia-modal w-full max-w-xs p-6 text-center">
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-bold text-cyan-300">Unlock {pinTarget.name}</span>
               <button
@@ -584,7 +591,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
         >
           <form
             onSubmit={handleSaveEditor}
-            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-white/15 bg-[#0b1324] p-6 shadow-2xl no-scrollbar"
+            className="omia-modal max-h-[90vh] w-full max-w-xl overflow-y-auto p-6 no-scrollbar"
           >
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -648,20 +655,16 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                         ['icons', `Icons (${AVATAR_EMOJIS.length})`],
                       ] as const
                     ).map(([tabId, label]) => (
-                      <button
+                      <SlantedPill
                         key={tabId}
-                        type="button"
                         tabIndex={0}
                         data-focusable="true"
+                        active={avatarTab === tabId}
                         onClick={() => setAvatarTab(tabId)}
-                        className={`rounded-full px-3 py-1 text-[11px] font-extrabold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-                          avatarTab === tabId
-                            ? 'bg-[#00E5FF] text-slate-950'
-                            : 'bg-white/10 text-slate-300 hover:bg-white/20'
-                        }`}
+                        className="px-3 py-1 text-[11px] font-extrabold"
                       >
-                        {label}
-                      </button>
+                        <span>{label}</span>
+                      </SlantedPill>
                     ))}
                   </div>
                 </div>
@@ -811,17 +814,11 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                     <Lock className="h-4 w-4 text-[#00E5FF]" />
                     4-Digit PIN Lock
                   </span>
-                  <button
-                    type="button"
-                    tabIndex={0}
-                    data-focusable="true"
-                    onClick={() => setFormPinEnabled((v) => !v)}
-                    className={`rounded-full px-3.5 py-1 text-xs font-extrabold outline-none focus:ring-2 focus:ring-[#00E5FF] ${
-                      formPinEnabled ? 'bg-[#00E5FF] text-slate-950' : 'bg-white/10 text-slate-300'
-                    }`}
-                  >
-                    {formPinEnabled ? 'ON' : 'OFF'}
-                  </button>
+                  <SlantedToggle
+                    checked={formPinEnabled}
+                    label="4-Digit PIN Lock"
+                    onChange={(next) => setFormPinEnabled(next)}
+                  />
                 </div>
 
                 {formPinEnabled && (
@@ -925,44 +922,45 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
 
               <div className="mt-2 flex items-center justify-between">
                 {editingProfile && profiles.length > 1 && editingProfile.id !== 'default' ? (
-                  <button
-                    type="button"
+                  <SlantedPill
+                    variant="danger"
                     tabIndex={0}
                     data-focusable="true"
                     onClick={() => {
                       onUpdateProfiles(profiles.filter((p) => p.id !== editingProfile.id));
                       setEditingProfile(null);
                     }}
-                    className="flex items-center gap-1 rounded-full bg-rose-500/20 px-3 py-2 text-xs font-bold text-rose-300 focus:ring-2 focus:ring-[#00E5FF]"
+                    className="px-3.5 py-2 text-xs"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    Delete
-                  </button>
+                    <span>Delete</span>
+                  </SlantedPill>
                 ) : (
                   <span />
                 )}
 
                 <div className="flex gap-2">
-                  <button
-                    type="button"
+                  <SlantedPill
+                    variant="secondary"
                     tabIndex={0}
                     data-focusable="true"
                     onClick={() => {
                       setEditingProfile(null);
                       setIsAdding(false);
                     }}
-                    className="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-slate-200 focus:ring-2 focus:ring-[#00E5FF]"
+                    className="px-4 py-2 text-xs"
                   >
-                    Cancel
-                  </button>
-                  <button
+                    <span>Cancel</span>
+                  </SlantedPill>
+                  <SlantedPill
                     type="submit"
+                    variant="primary"
                     tabIndex={0}
                     data-focusable="true"
-                    className="rounded-full bg-[#00E5FF] px-5 py-2 text-xs font-extrabold text-slate-950 focus:ring-2 focus:ring-[#00E5FF]"
+                    className="px-5 py-2 text-xs"
                   >
-                    Save Profile
-                  </button>
+                    <span>Save Profile</span>
+                  </SlantedPill>
                 </div>
               </div>
             </div>

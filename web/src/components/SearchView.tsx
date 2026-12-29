@@ -4,6 +4,7 @@ import { FloxProfile, MediaItem } from '../types';
 import { searchLiveCatalog } from '../services/discoverFilter';
 import { filterMediaForProfile } from '../services/profileService';
 import { PosterCard } from './PosterCard';
+import { CurvedPanel, SlantedPill } from './SlantedUi';
 
 interface SearchViewProps {
   catalog: MediaItem[];
@@ -160,9 +161,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
   return (
     <div className="flex h-full flex-col gap-4 overflow-hidden px-5 pt-4 md:flex-row">
       {/* LEFT COLUMN: Built-in TV Keypad Panel */}
-      <aside className="flex w-full shrink-0 flex-col gap-3 rounded-3xl border border-white/10 bg-[#091120]/90 p-4 md:w-[320px] lg:w-[350px]">
-        <div className="flex items-center gap-2 rounded-2xl border border-white/15 bg-black/40 px-3.5 py-2.5 focus-within:border-[#00E5FF]">
-          <Search className="h-4 w-4 shrink-0 text-[#00E5FF]" />
+      <aside className="omia-panel flex w-full shrink-0 flex-col gap-3 p-4 md:w-[320px] lg:w-[350px]">
+        <div className="flex items-center gap-2 rounded-2xl border border-white/15 bg-black/40 px-3.5 py-2.5 focus-within:border-[#00D4FF]">
+          <Search className="h-4 w-4 shrink-0 text-[#00D4FF]" />
           <input
             ref={inputRef}
             type="text"
@@ -191,51 +192,45 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
         {/* Action Row: Space, Backspace, Clear, 123 Toggle */}
         <div className="grid grid-cols-4 gap-2">
-          <button
-            type="button"
+          <SlantedPill
             tabIndex={0}
             data-focusable="true"
             onClick={() => appendChar(' ')}
-            className="flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/10 py-2 text-xs font-bold text-white outline-none transition hover:bg-white/20 focus:border-[#00E5FF] focus:bg-[#00E5FF]/20 focus:ring-2 focus:ring-[#00E5FF]"
+            className="py-2 text-xs font-bold"
           >
             <Space className="h-3.5 w-3.5" />
             <span>Space</span>
-          </button>
+          </SlantedPill>
 
-          <button
-            type="button"
+          <SlantedPill
             tabIndex={0}
             data-focusable="true"
             onClick={handleBackspace}
             aria-label="Backspace"
-            className="flex items-center justify-center rounded-xl border border-white/10 bg-white/10 py-2 text-xs font-bold text-white outline-none transition hover:bg-white/20 focus:border-[#00E5FF] focus:bg-[#00E5FF]/20 focus:ring-2 focus:ring-[#00E5FF]"
+            className="py-2 text-xs font-bold"
           >
             <Delete className="h-4 w-4" />
-          </button>
+          </SlantedPill>
 
-          <button
-            type="button"
+          <SlantedPill
+            variant="danger"
             tabIndex={0}
             data-focusable="true"
             onClick={handleClear}
-            className="rounded-xl border border-white/10 bg-white/10 py-2 text-xs font-bold text-slate-200 outline-none transition hover:bg-rose-500/20 hover:text-rose-200 focus:border-[#00E5FF] focus:ring-2 focus:ring-[#00E5FF]"
+            className="py-2 text-xs"
           >
-            Clear
-          </button>
+            <span>Clear</span>
+          </SlantedPill>
 
-          <button
-            type="button"
+          <SlantedPill
             tabIndex={0}
             data-focusable="true"
+            active={numericMode}
             onClick={() => setNumericMode((m) => !m)}
-            className={`rounded-xl border py-2 text-xs font-extrabold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-              numericMode
-                ? 'border-[#00E5FF] bg-[#00E5FF] text-slate-950'
-                : 'border-white/10 bg-white/10 text-cyan-300 hover:bg-white/20'
-            }`}
+            className="py-2 text-xs font-extrabold"
           >
-            {numericMode ? 'ABC' : '123'}
-          </button>
+            <span>{numericMode ? 'ABC' : '123'}</span>
+          </SlantedPill>
         </div>
 
         {/* 6-Column Circular Keypad Grid */}
@@ -248,7 +243,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
               data-initial-focus={idx === 0 ? 'true' : undefined}
               data-focusable="true"
               onClick={() => appendChar(keyChar)}
-              className="flex aspect-square items-center justify-center rounded-full border border-white/10 bg-white/[0.07] text-sm font-extrabold text-white outline-none transition hover:border-[#00E5FF]/60 hover:bg-white/15 focus:scale-105 focus:border-[#00E5FF] focus:bg-[#00E5FF] focus:text-slate-950 focus:ring-2 focus:ring-[#00E5FF]"
+              className="omia-card flex aspect-square items-center justify-center !rounded-xl text-sm font-extrabold text-white focus:!border-white focus:!bg-[#00D4FF] focus:!text-[#06121E]"
             >
               {keyChar}
             </button>
@@ -272,63 +267,58 @@ export const SearchView: React.FC<SearchViewProps> = ({
         {/* Horizontal Filter Pills */}
         <div className="flex flex-wrap gap-2">
           {SEARCH_TABS.map((tab) => (
-            <button
+            <SlantedPill
               key={tab}
-              type="button"
               tabIndex={0}
               data-focusable="true"
+              active={typeFilter === tab}
               onClick={() => {
                 setTypeFilter(tab);
                 setVisibleLimit(100);
               }}
-              className={`rounded-full px-4 py-1.5 text-xs font-bold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-                typeFilter === tab
-                  ? 'bg-[#00E5FF] text-slate-950'
-                  : 'bg-white/10 text-slate-300 hover:bg-white/20'
-              }`}
+              className="px-4 py-1.5 text-xs font-bold"
             >
-              {tab}
-            </button>
+              <span>{tab}</span>
+            </SlantedPill>
           ))}
         </div>
 
         <div className="flex-1 overflow-y-auto pb-10 pt-1 no-scrollbar">
           {/* Trending Searches when query is empty */}
           {query.trim() === '' && (
-            <div className="mb-5 flex flex-col gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+            <CurvedPanel tone="subtle" className="mb-5 flex flex-col gap-2.5 p-4">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-[#00E5FF]" />
+                <Sparkles className="h-4 w-4 text-[#00D4FF]" />
                 <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
                   Trending Searches
                 </h2>
               </div>
               <div className="flex flex-wrap gap-2">
                 {TRENDING_SEARCHES.map((term) => (
-                  <button
+                  <SlantedPill
                     key={term}
-                    type="button"
                     tabIndex={0}
                     data-focusable="true"
                     onClick={() => {
                       setQuery(term);
                       setVisibleLimit(100);
                     }}
-                    className="rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-bold text-slate-200 outline-none transition hover:border-[#00E5FF] hover:bg-[#00E5FF]/15 hover:text-white focus:border-[#00E5FF] focus:ring-2 focus:ring-[#00E5FF]"
+                    className="px-3.5 py-1.5 text-xs font-bold"
                   >
-                    {term}
-                  </button>
+                    <span>{term}</span>
+                  </SlantedPill>
                 ))}
               </div>
-            </div>
+            </CurvedPanel>
           )}
 
           {/* Results Grid */}
           {paged.length === 0 && !searchingLive ? (
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-6 text-center text-xs text-slate-400">
+            <CurvedPanel tone="subtle" className="p-6 text-center text-xs text-slate-400">
               {query.trim().length >= 2
                 ? `No matches found for "${query.trim()}" in ${typeFilter}. Try switching to All.`
                 : 'Type on the keypad or select a Trending Search chip above.'}
-            </div>
+            </CurvedPanel>
           ) : (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-5">
               {paged.map((item) => (
@@ -350,15 +340,15 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
           {visibleLimit < results.length && (
             <div className="mt-6 flex justify-center">
-              <button
-                type="button"
+              <SlantedPill
+                variant="primary"
                 tabIndex={0}
                 data-focusable="true"
                 onClick={() => setVisibleLimit((v) => v + 100)}
-                className="rounded-full bg-[#00E5FF] px-6 py-2 text-xs font-extrabold text-slate-950 outline-none hover:bg-cyan-300 focus:ring-2 focus:ring-[#00E5FF]"
+                className="px-6 py-2 text-xs"
               >
-                Load More ({paged.length.toLocaleString()} / {results.length.toLocaleString()})
-              </button>
+                <span>Load More ({paged.length.toLocaleString()} / {results.length.toLocaleString()})</span>
+              </SlantedPill>
             </div>
           )}
         </div>

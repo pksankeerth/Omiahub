@@ -17,6 +17,7 @@ import {
 import { EpisodeMeta, fetchSeriesEpisodes, normalizePosterUrl, resolveExternalImdbId } from '../services/catalogService';
 import { fetchRichMediaDetails, RichMediaDetails } from '../services/discoverFilter';
 import { PosterCard } from './PosterCard';
+import { SlantedPill, SlantedToggle } from './SlantedUi';
 import { loadUiPrefs, resolveSmartBestCandidate } from '../services/sourcesRegistry';
 
 interface DetailsModalProps {
@@ -356,16 +357,16 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
       <aside className="flex h-[42vh] w-full shrink-0 flex-col border-b border-white/10 bg-[#070c18]/95 p-5 md:h-full md:w-[42%] md:border-b-0 md:border-r">
         <div className="mb-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <button
-              type="button"
+            <SlantedPill
+              variant="secondary"
               tabIndex={0}
               data-focusable="true"
               onClick={onClose}
               aria-label="Back"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white outline-none transition hover:bg-white/20 focus:ring-2 focus:ring-[#00E5FF]"
+              className="px-2.5 py-2"
             >
               <ArrowLeft className="h-4 w-4" />
-            </button>
+            </SlantedPill>
             <div>
               <h2 className="text-lg font-extrabold text-white">Sources</h2>
               <p className="text-[11px] font-semibold text-slate-400">
@@ -379,22 +380,18 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <SlantedPill
               tabIndex={0}
               data-focusable="true"
+              active={activeFilterCount > 0}
               onClick={() => setShowFilterModal(true)}
-              className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-extrabold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-                activeFilterCount > 0
-                  ? 'border-[#00E5FF] bg-[#00E5FF]/20 text-[#00E5FF]'
-                  : 'border-white/20 bg-white/10 text-white hover:border-[#00E5FF]'
-              }`}
+              className="px-3 py-1 text-[11px] font-extrabold"
             >
               <SlidersHorizontal className="h-3 w-3" />
               <span>Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
-            </button>
-            <span className="rounded-full border border-[#00E5FF]/40 bg-[#00E5FF]/15 px-3 py-1 text-[11px] font-extrabold text-[#00E5FF]">
-              {item.isSeries ? `S${season} · E${episode}` : item.qualityBadge}
+            </SlantedPill>
+            <span className="omia-badge-glass px-3 py-1 text-[11px]">
+              <span>{item.isSeries ? `S${season} · E${episode}` : item.qualityBadge}</span>
             </span>
           </div>
         </div>
@@ -427,7 +424,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                 tabIndex={0}
                 data-focusable="true"
                 onClick={() => onPlay(c, filteredCandidates)}
-                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.05] px-4 py-3 text-left outline-none transition hover:border-[#00E5FF]/60 hover:bg-white/10 focus:border-[#00E5FF] focus:bg-[#00E5FF]/10 focus:ring-2 focus:ring-[#00E5FF]"
+                className="omia-card flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-bold text-white">{c.title}</p>
@@ -528,9 +525,9 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
 
           {/* Primary & Secondary Action Cluster */}
           <div className="flex flex-wrap items-center gap-3">
-            <button
+            <SlantedPill
               ref={playBestRef}
-              type="button"
+              variant="primary"
               tabIndex={0}
               data-details-play="true"
               data-focusable="true"
@@ -541,9 +538,9 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                   firstSourceRef.current?.focus();
                 }
               }}
-              className="flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-extrabold text-slate-950 outline-none shadow-lg transition hover:bg-[#00E5FF] focus:ring-2 focus:ring-[#00E5FF]"
+              className="px-6 py-3 text-sm"
             >
-              <Play className="h-4 w-4 fill-slate-950" />
+              <Play className="h-4 w-4 fill-current" />
               <span>
                 {resolving
                   ? 'Resolving best stream...'
@@ -551,18 +548,18 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                   ? `Play best (${smartBest.cappedLabel || smartBest.candidate.qualityLabel})`
                   : 'No streams indexed yet'}
               </span>
-            </button>
+            </SlantedPill>
 
-            <button
-              type="button"
+            <SlantedPill
+              variant="secondary"
               tabIndex={0}
               data-focusable="true"
               onClick={() => firstSourceRef.current?.focus()}
-              className="flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white/10 px-5 py-3 text-xs font-bold text-white outline-none transition hover:bg-white/20 focus:ring-2 focus:ring-[#00E5FF]"
+              className="px-5 py-3 text-xs"
             >
-              <Server className="h-4 w-4 text-[#00E5FF]" />
+              <Server className="h-4 w-4 text-[#00D4FF]" />
               <span>OmiaHub servers · {filteredCandidates.length}</span>
-            </button>
+            </SlantedPill>
 
             {rich?.trailerUrl && (
               <a
@@ -571,27 +568,26 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                 rel="noreferrer"
                 tabIndex={0}
                 data-focusable="true"
-                className="flex items-center justify-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-400/15 px-4 py-3 text-xs font-bold text-amber-200 outline-none hover:bg-amber-400/25 focus:ring-2 focus:ring-[#00E5FF]"
+                className="omia-pill omia-pill-secondary px-4 py-3 text-xs text-amber-200"
               >
-                <Film className="h-4 w-4" />
-                <span>Official Trailer</span>
+                <span className="omia-pill-inner">
+                  <Film className="h-4 w-4" />
+                  <span>Official Trailer</span>
+                </span>
               </a>
             )}
 
-            <button
-              type="button"
+            <SlantedPill
               tabIndex={0}
               data-focusable="true"
+              active={inMyList}
+              variant={inMyList ? 'active' : 'secondary'}
               onClick={() => onToggleMyList(item)}
-              className={`flex items-center justify-center gap-1.5 rounded-full px-4 py-3 text-xs font-bold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-                inMyList
-                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50'
-                  : 'bg-white/10 text-white hover:bg-white/20'
-              }`}
+              className="px-4 py-3 text-xs"
             >
               {inMyList ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
               <span>{inMyList ? 'In Watchlist' : 'Watchlist'}</span>
-            </button>
+            </SlantedPill>
           </div>
 
           {/* Seasons Pills + Visual Episode Selector Carousel */}
@@ -624,14 +620,14 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                           1;
                         setEpisode(firstInSeason);
                       }}
-                      className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-extrabold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-                        isActive
-                          ? 'border-[#00E5FF] bg-[#00E5FF]/20 text-[#00E5FF]'
-                          : 'border-white/15 bg-white/5 text-slate-300 hover:border-white/30 hover:text-white'
+                      className={`omia-pill px-3.5 py-1.5 text-xs font-extrabold ${
+                        isActive ? 'omia-pill-active' : 'omia-pill-secondary'
                       }`}
                     >
-                      {isActive && <Check className="h-3.5 w-3.5" />}
-                      <span>Season {sNum}</span>
+                      <span className="omia-pill-inner">
+                        {isActive && <Check className="h-3.5 w-3.5" />}
+                        <span>Season {sNum}</span>
+                      </span>
                     </button>
                   );
                 })}
@@ -650,10 +646,8 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                       tabIndex={0}
                       data-focusable="true"
                       onClick={() => setEpisode(ep.episodeNum)}
-                      className={`group flex w-60 shrink-0 flex-col overflow-hidden rounded-2xl border text-left outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-                        isSelected
-                          ? 'border-2 border-[#00E5FF] bg-[#00E5FF]/10 shadow-lg shadow-cyan-500/15'
-                          : 'border-white/10 bg-white/[0.04] hover:border-white/30 hover:bg-white/10'
+                      className={`omia-card group flex w-60 shrink-0 flex-col overflow-hidden text-left ${
+                        isSelected ? '!border-2 !border-[#00D4FF] bg-[#00D4FF]/10 shadow-lg shadow-cyan-500/15' : ''
                       }`}
                     >
                       <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
@@ -757,22 +751,22 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex w-full max-w-lg flex-col gap-4 rounded-3xl border border-white/15 bg-[#091122] p-6 shadow-2xl"
+            className="omia-modal flex w-full max-w-lg flex-col gap-4 p-6"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <SlidersHorizontal className="h-4 w-4 text-[#00E5FF]" />
+                <SlidersHorizontal className="h-4 w-4 text-[#00D4FF]" />
                 <h3 className="text-base font-extrabold text-white">Filter Streams</h3>
               </div>
-              <button
-                type="button"
+              <SlantedPill
+                variant="secondary"
                 data-focusable="true"
                 onClick={() => setShowFilterModal(false)}
                 aria-label="Close Filter Modal"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-slate-300 hover:bg-white/20 hover:text-white focus:ring-2 focus:ring-[#00E5FF]"
+                className="px-2 py-1.5"
               >
-                <X className="h-4 w-4" />
-              </button>
+                <X className="h-3.5 w-3.5" />
+              </SlantedPill>
             </div>
 
             <div className="flex flex-col gap-3">
@@ -787,13 +781,11 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                       type="button"
                       data-focusable="true"
                       onClick={() => setStreamFilters((f) => ({ ...f, quality: opt }))}
-                      className={`rounded-full px-3 py-1.5 text-xs font-bold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-                        streamFilters.quality === opt
-                          ? 'bg-[#00E5FF] text-slate-950'
-                          : 'border border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
+                      className={`omia-pill px-3 py-1.5 text-xs font-bold ${
+                        streamFilters.quality === opt ? 'omia-pill-active' : 'omia-pill-secondary'
                       }`}
                     >
-                      {opt}
+                      <span>{opt}</span>
                     </button>
                   ))}
                 </div>
@@ -810,13 +802,11 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                       type="button"
                       data-focusable="true"
                       onClick={() => setStreamFilters((f) => ({ ...f, language: opt }))}
-                      className={`rounded-full px-3 py-1.5 text-xs font-bold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-                        streamFilters.language === opt
-                          ? 'bg-[#00E5FF] text-slate-950'
-                          : 'border border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
+                      className={`omia-pill px-3 py-1.5 text-xs font-bold ${
+                        streamFilters.language === opt ? 'omia-pill-active' : 'omia-pill-secondary'
                       }`}
                     >
-                      {opt}
+                      <span>{opt}</span>
                     </button>
                   ))}
                 </div>
@@ -833,13 +823,11 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                       type="button"
                       data-focusable="true"
                       onClick={() => setStreamFilters((f) => ({ ...f, audio: opt }))}
-                      className={`rounded-full px-3 py-1.5 text-xs font-bold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-                        streamFilters.audio === opt
-                          ? 'bg-[#00E5FF] text-slate-950'
-                          : 'border border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
+                      className={`omia-pill px-3 py-1.5 text-xs font-bold ${
+                        streamFilters.audio === opt ? 'omia-pill-active' : 'omia-pill-secondary'
                       }`}
                     >
-                      {opt}
+                      <span>{opt}</span>
                     </button>
                   ))}
                 </div>
@@ -856,56 +844,45 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                       type="button"
                       data-focusable="true"
                       onClick={() => setStreamFilters((f) => ({ ...f, size: opt }))}
-                      className={`rounded-full px-3 py-1.5 text-xs font-bold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
-                        streamFilters.size === opt
-                          ? 'bg-[#00E5FF] text-slate-950'
-                          : 'border border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
+                      className={`omia-pill px-3 py-1.5 text-xs font-bold ${
+                        streamFilters.size === opt ? 'omia-pill-active' : 'omia-pill-secondary'
                       }`}
                     >
-                      {opt}
+                      <span>{opt}</span>
                     </button>
                   ))}
                 </div>
               </div>
 
-              <button
-                type="button"
-                data-focusable="true"
-                onClick={() =>
-                  setStreamFilters((f) => ({ ...f, exactTitleOnly: !f.exactTitleOnly }))
-                }
-                className="flex items-center justify-between rounded-2xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white outline-none transition hover:border-[#00E5FF] focus:ring-2 focus:ring-[#00E5FF]"
-              >
+              <div className="flex items-center justify-between rounded-2xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-white">
                 <span>Exact title match only</span>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-                    streamFilters.exactTitleOnly
-                      ? 'bg-[#00E5FF] text-slate-950'
-                      : 'bg-white/15 text-slate-300'
-                  }`}
-                >
-                  {streamFilters.exactTitleOnly ? 'ON' : 'OFF'}
-                </span>
-              </button>
+                <SlantedToggle
+                  checked={streamFilters.exactTitleOnly}
+                  label="Exact title match only"
+                  onChange={(next) =>
+                    setStreamFilters((f) => ({ ...f, exactTitleOnly: next }))
+                  }
+                />
+              </div>
             </div>
 
             <div className="mt-1 flex items-center justify-end gap-2.5 border-t border-white/10 pt-3">
-              <button
-                type="button"
+              <SlantedPill
+                variant="secondary"
                 data-focusable="true"
                 onClick={() => setStreamFilters(DEFAULT_STREAM_FILTERS)}
-                className="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-slate-200 outline-none hover:bg-white/20 focus:ring-2 focus:ring-[#00E5FF]"
+                className="px-4 py-2 text-xs"
               >
-                Reset all
-              </button>
-              <button
-                type="button"
+                <span>Reset all</span>
+              </SlantedPill>
+              <SlantedPill
+                variant="primary"
                 data-focusable="true"
                 onClick={() => setShowFilterModal(false)}
-                className="rounded-full bg-[#00E5FF] px-5 py-2 text-xs font-extrabold text-slate-950 outline-none hover:bg-cyan-300 focus:ring-2 focus:ring-[#00E5FF]"
+                className="px-5 py-2 text-xs"
               >
-                Done
-              </button>
+                <span>Done</span>
+              </SlantedPill>
             </div>
           </div>
         </div>

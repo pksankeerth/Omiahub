@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { CurvedPanel, SlantedPill } from './SlantedUi';
 import QRCode from 'qrcode';
 import { Check, Copy, ExternalLink, Tv } from 'lucide-react';
 import {
@@ -47,7 +48,7 @@ export const DownloaderCard: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-cyan-500/10 via-white/[0.04] to-slate-900/60 p-5">
+    <CurvedPanel tone="cyan" className="flex flex-col gap-3 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Tv className="h-5 w-5 text-cyan-400" />
@@ -77,22 +78,24 @@ export const DownloaderCard: React.FC = () => {
             <code className="min-w-0 flex-1 truncate text-[11px] text-cyan-200">
               {PERMANENT_APK_URL}
             </code>
-            <button
-              type="button"
+            <SlantedPill
+              variant="secondary"
               onClick={handleCopyUrl}
-              className="flex shrink-0 items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-white hover:bg-white/25"
+              className="shrink-0 px-3 py-1 text-[11px]"
             >
               {copiedUrl ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3" />}
               <span>{copiedUrl ? 'Copied!' : 'Copy URL'}</span>
-            </button>
+            </SlantedPill>
             <a
               href="https://go.aftvnews.com"
               target="_blank"
               rel="noreferrer"
-              className="flex shrink-0 items-center gap-1 rounded-full border border-cyan-400/50 bg-cyan-400/10 px-3 py-1 text-[11px] font-bold text-cyan-300 hover:bg-cyan-400/20"
+              className="omia-pill omia-pill-secondary shrink-0 px-3 py-1 text-[11px] text-[#38E8FF]"
             >
-              <span>go.aftvnews.com</span>
-              <ExternalLink className="h-3 w-3" />
+              <span className="omia-pill-inner">
+                <span>go.aftvnews.com</span>
+                <ExternalLink className="h-3 w-3" />
+              </span>
             </a>
           </div>
 
@@ -101,15 +104,15 @@ export const DownloaderCard: React.FC = () => {
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="Saved Downloader Code (e.g. 123456)"
-              className="min-w-[200px] flex-1 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs text-white outline-none focus:border-cyan-400"
+              className="min-w-[200px] flex-1 rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-xs text-white outline-none focus:border-[#00D4FF]"
             />
-            <button
-              type="button"
+            <SlantedPill
+              variant="primary"
               onClick={handleSaveCode}
-              className="rounded-full bg-cyan-400 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300"
+              className="px-4 py-2 text-xs"
             >
-              Save Code
-            </button>
+              <span>Save Code</span>
+            </SlantedPill>
           </div>
 
           {savedFeedback && (
@@ -128,6 +131,6 @@ export const DownloaderCard: React.FC = () => {
           </div>
         )}
       </div>
-    </div>
+    </CurvedPanel>
   );
 };

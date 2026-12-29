@@ -20,6 +20,7 @@ import {
 } from '../services/discoverFilter';
 import { CompactFilterBar } from './CompactFilterBar';
 import { PosterCard } from './PosterCard';
+import { CurvedPanel, SlantedPill } from './SlantedUi';
 
 type IptvTab = 'All' | 'Movies' | 'Series' | 'Shows' | 'Soaps' | 'Live TV';
 const IPTV_TABS: IptvTab[] = ['All', 'Movies', 'Series', 'Shows', 'Soaps', 'Live TV'];
@@ -192,30 +193,28 @@ export const IptvVodView: React.FC<IptvVodViewProps> = ({
       {/* Header with Top-Level Content Tabs + Sync Full Catalog + + Add Playlist */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Radio className="h-6 w-6 text-cyan-400" />
+          <Radio className="h-6 w-6 text-[#00D4FF]" />
           <h1 className="text-2xl font-extrabold text-white">IPTV VOD</h1>
-          <div className="ml-1 flex flex-wrap gap-1.5">
+          <div className="ml-1 flex flex-wrap gap-2">
             {IPTV_TABS.map((t) => (
-              <button
+              <SlantedPill
                 key={t}
-                type="button"
+                active={tab === t}
                 onClick={() => {
                   setTab(t);
                   setSelectedCategory('All');
                   setVisibleLimit(100);
                 }}
-                className={`rounded-full px-3.5 py-1 text-xs font-bold transition ${
-                  tab === t ? 'bg-cyan-400 text-slate-950' : 'bg-white/10 text-slate-300 hover:bg-white/20'
-                }`}
+                className="px-3.5 py-1 text-xs font-bold"
               >
-                {t}
-              </button>
+                <span>{t}</span>
+              </SlantedPill>
             ))}
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5">
+          <div className="flex items-center gap-1.5 rounded-2xl border border-white/15 bg-black/35 px-3 py-1.5 focus-within:border-[#00D4FF]">
             <Search className="h-3.5 w-3.5 text-slate-400" />
             <input
               value={searchQuery}
@@ -229,19 +228,19 @@ export const IptvVodView: React.FC<IptvVodViewProps> = ({
           </div>
 
           {hasConfiguredPlaylist && (
-            <button
-              type="button"
+            <SlantedPill
+              variant="secondary"
               disabled={syncing}
               onClick={() => runFullSync(iptvConfig)}
-              className="flex items-center gap-1.5 rounded-full border border-cyan-400/50 bg-cyan-400/15 px-3.5 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-400/25 disabled:opacity-60"
+              className="px-3.5 py-1.5 text-xs"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
               <span>{syncing ? 'Syncing...' : 'Sync Full Catalog'}</span>
-            </button>
+            </SlantedPill>
           )}
 
-          <button
-            type="button"
+          <SlantedPill
+            variant="primary"
             onClick={() => {
               setMode(iptvConfig.mode);
               setM3uUrl(iptvConfig.m3uUrl);
@@ -252,11 +251,11 @@ export const IptvVodView: React.FC<IptvVodViewProps> = ({
               setTestResult(null);
               setShowModal(true);
             }}
-            className="flex items-center gap-1.5 rounded-full bg-cyan-400 px-4 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-cyan-300"
+            className="px-4 py-1.5 text-xs"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>+ Add Playlist</span>
-          </button>
+            <span>Add Playlist</span>
+          </SlantedPill>
         </div>
       </div>
 
@@ -307,7 +306,7 @@ export const IptvVodView: React.FC<IptvVodViewProps> = ({
       {/* Main Split Area: Collapsible Vertical Category Sidebar + Poster/Channel Grid */}
       <div className="flex min-h-0 flex-1 gap-4 overflow-hidden">
         {hasConfiguredPlaylist && safeItems.length > 0 && showCategorySidebar && (
-          <aside className="flex w-64 shrink-0 flex-col gap-2 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+          <aside className="omia-panel-subtle flex w-64 shrink-0 flex-col gap-2 overflow-hidden p-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
                 Categories ({categoryCounts.length})
@@ -338,14 +337,14 @@ export const IptvVodView: React.FC<IptvVodViewProps> = ({
                 }}
                 className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
                   selectedCategory === 'All'
-                    ? 'bg-cyan-400 text-slate-950'
+                    ? 'bg-[#00D4FF] text-[#06121E] font-extrabold'
                     : 'text-slate-200 hover:bg-white/10'
                 }`}
               >
                 <span className="truncate">All</span>
                 <span
                   className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    selectedCategory === 'All' ? 'bg-slate-950/20 text-slate-950' : 'bg-white/10 text-slate-300'
+                    selectedCategory === 'All' ? 'bg-[#06121E]/20 text-[#06121E]' : 'bg-white/10 text-slate-300'
                   }`}
                 >
                   {tabItems.length.toLocaleString()}
@@ -362,14 +361,14 @@ export const IptvVodView: React.FC<IptvVodViewProps> = ({
                   }}
                   className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
                     selectedCategory === cat
-                      ? 'bg-white text-slate-950'
+                      ? 'bg-[#00D4FF] text-[#06121E] font-extrabold'
                       : 'text-slate-300 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <span className="break-words leading-snug">{cat}</span>
                   <span
                     className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      selectedCategory === cat ? 'bg-slate-950/15 text-slate-950' : 'bg-white/10 text-slate-400'
+                      selectedCategory === cat ? 'bg-[#06121E]/15 text-[#06121E]' : 'bg-white/10 text-slate-400'
                     }`}
                   >
                     {count.toLocaleString()}
@@ -396,19 +395,23 @@ export const IptvVodView: React.FC<IptvVodViewProps> = ({
             </div>
           )}
         {!hasConfiguredPlaylist ? (
-          <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-3xl border border-white/10 bg-white/5 p-8 text-center">
+          <CurvedPanel
+            tone="subtle"
+            className="flex h-64 flex-col items-center justify-center gap-3 p-8 text-center"
+          >
             <h2 className="text-xl font-extrabold text-white">No IPTV Playlist Configured</h2>
             <p className="max-w-md text-xs text-slate-400">
-              Click <strong className="text-cyan-300">+ Add Playlist</strong> in the top-right corner to connect PrimeHub, PrimeServe, M3U, or Xtream Codes.
+              Click <strong className="text-[#38E8FF]">Add Playlist</strong> in the top-right corner to connect PrimeHub, PrimeServe, M3U, or Xtream Codes.
             </p>
-            <button
-              type="button"
+            <SlantedPill
+              variant="primary"
               onClick={() => setShowModal(true)}
-              className="rounded-full bg-cyan-400 px-5 py-2 text-xs font-extrabold text-slate-950"
+              className="px-5 py-2 text-xs"
             >
-              + Add Playlist
-            </button>
-          </div>
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Playlist</span>
+            </SlantedPill>
+          </CurvedPanel>
         ) : syncing && rawItems.length === 0 ? (
           <p className="text-xs text-slate-300">
             {progress?.stage || 'Fetching full catalog...'}
@@ -422,7 +425,7 @@ export const IptvVodView: React.FC<IptvVodViewProps> = ({
                 key={ch.id}
                 type="button"
                 onClick={() => onPlayLiveChannel(ch)}
-                className="flex items-center gap-3 rounded-2xl border border-white/15 bg-white/5 p-3 text-left transition hover:border-cyan-400 hover:bg-white/10"
+                className="omia-card flex items-center gap-3 p-3 text-left"
               >
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-900">
                   {ch.posterUrl ? (
@@ -475,13 +478,13 @@ export const IptvVodView: React.FC<IptvVodViewProps> = ({
 
         {visibleLimit < filtered.length && (
           <div className="mt-6 flex justify-center">
-            <button
-              type="button"
+            <SlantedPill
+              variant="primary"
               onClick={() => setVisibleLimit((v) => v + 100)}
-              className="rounded-full bg-cyan-400 px-6 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300"
+              className="px-6 py-2 text-xs"
             >
-              Load More ({paged.length.toLocaleString()} / {filtered.length.toLocaleString()})
-            </button>
+              <span>Load More ({paged.length.toLocaleString()} / {filtered.length.toLocaleString()})</span>
+            </SlantedPill>
           </div>
         )}
         </div>
@@ -515,31 +518,29 @@ export const IptvVodView: React.FC<IptvVodViewProps> = ({
               setShowModal(false);
               runFullSync(nextCfg);
             }}
-            className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0b1324] p-6 shadow-2xl"
+            className="omia-modal w-full max-w-md p-6"
           >
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-extrabold text-white">IPTV Playlist Configuration</h3>
-              <button
-                type="button"
+              <SlantedPill
+                variant="secondary"
                 onClick={() => setShowModal(false)}
-                className="rounded-full bg-white/10 p-1.5 text-slate-300"
+                className="px-2 py-1.5"
               >
-                <X className="h-4 w-4" />
-              </button>
+                <X className="h-3.5 w-3.5" />
+              </SlantedPill>
             </div>
 
             <div className="mb-3 flex gap-2">
               {(['m3u', 'xtream'] as const).map((m) => (
-                <button
+                <SlantedPill
                   key={m}
-                  type="button"
+                  active={mode === m}
                   onClick={() => setMode(m)}
-                  className={`rounded-full px-3 py-1 text-xs font-bold ${
-                    mode === m ? 'bg-cyan-400 text-slate-950' : 'bg-white/10 text-slate-300'
-                  }`}
+                  className="px-3.5 py-1 text-xs font-bold"
                 >
-                  {m === 'm3u' ? 'M3U URL' : 'Xtream Codes'}
-                </button>
+                  <span>{m === 'm3u' ? 'M3U URL' : 'Xtream Codes'}</span>
+                </SlantedPill>
               ))}
             </div>
 
@@ -624,8 +625,8 @@ export const IptvVodView: React.FC<IptvVodViewProps> = ({
             )}
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
+              <SlantedPill
+                variant="secondary"
                 disabled={testing}
                 onClick={async () => {
                   setTesting(true);
@@ -640,25 +641,26 @@ export const IptvVodView: React.FC<IptvVodViewProps> = ({
                   setTesting(false);
                   setTestResult({ ok: res.ok, text: res.message });
                 }}
-                className="rounded-full border border-cyan-400/60 bg-cyan-400/10 px-4 py-2 text-xs font-bold text-cyan-300"
+                className="px-4 py-2 text-xs"
               >
-                {testing ? 'Testing...' : 'Test Connection'}
-              </button>
+                <span>{testing ? 'Testing...' : 'Test Connection'}</span>
+              </SlantedPill>
 
               <div className="flex gap-2">
-                <button
-                  type="button"
+                <SlantedPill
+                  variant="secondary"
                   onClick={() => setShowModal(false)}
-                  className="rounded-full bg-white/10 px-4 py-2 text-xs font-bold text-slate-200"
+                  className="px-4 py-2 text-xs"
                 >
-                  Cancel
-                </button>
-                <button
+                  <span>Cancel</span>
+                </SlantedPill>
+                <SlantedPill
                   type="submit"
-                  className="rounded-full bg-cyan-400 px-5 py-2 text-xs font-extrabold text-slate-950"
+                  variant="primary"
+                  className="px-5 py-2 text-xs"
                 >
-                  Save
-                </button>
+                  <span>Save</span>
+                </SlantedPill>
               </div>
             </div>
           </form>

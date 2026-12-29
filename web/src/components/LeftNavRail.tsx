@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { FloxProfile, NavSection } from '../types';
 import { ProfileAvatarVisual } from './profileAvatars';
+import { SlantedPill } from './SlantedUi';
 
 interface NavEntry {
   id: NavSection;
@@ -20,14 +21,14 @@ interface NavEntry {
 }
 
 const NAV_ITEMS: NavEntry[] = [
-  { id: 'search', label: 'Search', renderIcon: (a) => <Search className={`h-4 w-4 ${a ? 'text-cyan-400' : 'text-slate-300'}`} /> },
-  { id: 'home', label: 'Home', renderIcon: (a) => <Home className={`h-4 w-4 ${a ? 'text-cyan-400' : 'text-slate-300'}`} /> },
-  { id: 'iptv_vod', label: 'IPTV VOD', renderIcon: (a) => <Radio className={`h-4 w-4 ${a ? 'text-cyan-400' : 'text-slate-300'}`} /> },
-  { id: 'my_media', label: 'My Media', renderIcon: (a) => <FolderHeart className={`h-4 w-4 ${a ? 'text-cyan-400' : 'text-slate-300'}`} /> },
-  { id: 'discover', label: 'Discover', renderIcon: (a) => <Compass className={`h-4 w-4 ${a ? 'text-cyan-400' : 'text-slate-300'}`} /> },
-  { id: 'watchlist', label: 'Watchlist', renderIcon: (a) => <Bookmark className={`h-4 w-4 ${a ? 'text-cyan-400' : 'text-slate-300'}`} /> },
-  { id: 'media_hub', label: 'MediaHUB', renderIcon: (a) => <Layers className={`h-4 w-4 ${a ? 'text-cyan-400' : 'text-slate-300'}`} /> },
-  { id: 'settings', label: 'Settings', renderIcon: (a) => <Settings className={`h-4 w-4 ${a ? 'text-cyan-400' : 'text-slate-300'}`} /> },
+  { id: 'search', label: 'Search', renderIcon: (a) => <Search className={`h-4 w-4 ${a ? 'text-[#06121E]' : 'text-slate-300'}`} /> },
+  { id: 'home', label: 'Home', renderIcon: (a) => <Home className={`h-4 w-4 ${a ? 'text-[#06121E]' : 'text-slate-300'}`} /> },
+  { id: 'iptv_vod', label: 'IPTV VOD', renderIcon: (a) => <Radio className={`h-4 w-4 ${a ? 'text-[#06121E]' : 'text-slate-300'}`} /> },
+  { id: 'my_media', label: 'My Media', renderIcon: (a) => <FolderHeart className={`h-4 w-4 ${a ? 'text-[#06121E]' : 'text-slate-300'}`} /> },
+  { id: 'discover', label: 'Discover', renderIcon: (a) => <Compass className={`h-4 w-4 ${a ? 'text-[#06121E]' : 'text-slate-300'}`} /> },
+  { id: 'watchlist', label: 'Watchlist', renderIcon: (a) => <Bookmark className={`h-4 w-4 ${a ? 'text-[#06121E]' : 'text-slate-300'}`} /> },
+  { id: 'media_hub', label: 'MediaHUB', renderIcon: (a) => <Layers className={`h-4 w-4 ${a ? 'text-[#06121E]' : 'text-slate-300'}`} /> },
+  { id: 'settings', label: 'Settings', renderIcon: (a) => <Settings className={`h-4 w-4 ${a ? 'text-[#06121E]' : 'text-slate-300'}`} /> },
 ];
 
 interface LeftNavRailProps {
@@ -96,28 +97,25 @@ export const LeftNavRail: React.FC<LeftNavRailProps> = ({
         {NAV_ITEMS.map((item, idx) => {
           const isActive = activeSection === item.id;
           return (
-            <button
+            <SlantedPill
               key={item.id}
               ref={(el) => {
                 btnRefs.current[idx] = el;
               }}
-              type="button"
               data-focusable="true"
               data-rail-active={isActive ? 'true' : undefined}
+              active={isActive}
               onClick={() => onSelect(item.id)}
               onKeyDown={(e) => handleKeyDown(e, idx)}
-              className={`group flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left text-xs font-semibold transition-all outline-none focus:ring-2 focus:ring-cyan-400 ${
-                isActive
-                  ? 'bg-cyan-400/15 text-white ring-1 ring-cyan-400/40'
-                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
-              }`}
+              innerClassName={`w-full gap-3 ${expanded ? 'justify-start' : 'justify-center'}`}
+              className="w-full px-2.5 py-2.5 text-left text-xs font-semibold"
               title={item.label}
             >
               <span className="flex h-5 w-5 shrink-0 items-center justify-center">
                 {item.renderIcon(isActive)}
               </span>
               {expanded && <span className="truncate">{item.label}</span>}
-            </button>
+            </SlantedPill>
           );
         })}
       </div>
@@ -130,7 +128,7 @@ export const LeftNavRail: React.FC<LeftNavRailProps> = ({
           data-focusable="true"
           onClick={onSwitchProfile}
           title={`Active Profile: ${activeProfile.name}${activeProfile.hasPin ? ' (PIN Protected)' : ''} — Switch Profile`}
-          className="relative flex w-full items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-2 py-2 text-left outline-none transition hover:border-[#00E5FF]/50 hover:bg-white/15 focus:border-[#00E5FF] focus:ring-2 focus:ring-[#00E5FF]"
+          className="omia-card relative flex w-full items-center gap-2.5 px-2 py-2 text-left"
         >
           <span
             style={{ backgroundColor: activeProfile.avatarColor }}
@@ -156,7 +154,7 @@ export const LeftNavRail: React.FC<LeftNavRailProps> = ({
           )}
         </button>
         {expanded && (
-          <p className="mt-2 px-2 text-[10px] text-slate-500">OmiaHub Web v0.3.25</p>
+          <p className="mt-2 px-2 text-[10px] text-slate-500">OmiaHub Web v0.3.26</p>
         )}
       </div>
     </aside>

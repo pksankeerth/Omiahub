@@ -13,6 +13,7 @@ import {
 import { filterMediaForProfile, isRestrictedMode } from '../services/profileService';
 import { CompactFilterBar } from './CompactFilterBar';
 import { PosterCard } from './PosterCard';
+import { CurvedPanel, SlantedPill } from './SlantedUi';
 
 interface DiscoverViewProps {
   catalog: MediaItem[];
@@ -230,48 +231,40 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
+        <SlantedPill
           tabIndex={0}
           data-focusable="true"
+          active={myLibrariesOnly}
           onClick={() => {
             setMyLibrariesOnly((v) => !v);
             setVisibleLimit(60);
           }}
-          className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition focus:ring-2 focus:ring-cyan-400 ${
-            myLibrariesOnly
-              ? 'bg-emerald-400 text-slate-950'
-              : 'border border-white/15 bg-white/10 text-slate-200 hover:bg-white/20'
-          }`}
+          className="px-3.5 py-1.5 text-xs font-bold"
         >
           <Sparkles className="h-3.5 w-3.5" />
           <span>My Libraries Only</span>
-        </button>
+        </SlantedPill>
       </div>
 
       {/* Top Quick-Category Pills */}
-      <div className="flex max-w-full flex-wrap items-center gap-1.5">
+      <div className="flex max-w-full flex-wrap items-center gap-2">
         {DISCOVER_QUICK_CATEGORIES.map((cat, idx) => {
           const active = quickCategory === cat;
           return (
-            <button
+            <SlantedPill
               key={cat}
-              type="button"
               tabIndex={0}
               data-focusable="true"
               data-initial-focus={idx === 0 ? 'true' : undefined}
+              active={active}
               onClick={() => {
                 setQuickCategory(cat);
                 setVisibleLimit(60);
               }}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition focus:ring-2 focus:ring-cyan-400 ${
-                active
-                  ? 'bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/20'
-                  : 'bg-white/10 text-slate-200 hover:bg-white/20'
-              }`}
+              className="px-3.5 py-1.5 text-xs font-bold"
             >
-              {cat}
-            </button>
+              <span>{cat}</span>
+            </SlantedPill>
           );
         })}
       </div>
@@ -301,10 +294,13 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             ))}
           </div>
         ) : pagedItems.length === 0 ? (
-          <div className="flex h-48 flex-col items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 text-center">
+          <CurvedPanel
+            tone="subtle"
+            className="flex h-48 flex-col items-center justify-center gap-2.5 text-center"
+          >
             <p className="text-sm font-bold text-white">No matching titles found</p>
-            <button
-              type="button"
+            <SlantedPill
+              variant="primary"
               tabIndex={0}
               data-focusable="true"
               onClick={() => {
@@ -312,11 +308,11 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 setQuickCategory('Trending');
                 setMyLibrariesOnly(false);
               }}
-              className="rounded-full bg-cyan-400 px-4 py-1.5 text-xs font-extrabold text-slate-950"
+              className="px-4 py-1.5 text-xs"
             >
-              Reset Filters
-            </button>
-          </div>
+              <span>Reset Filters</span>
+            </SlantedPill>
+          </CurvedPanel>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
@@ -350,15 +346,15 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
             {(visibleLimit < combinedItems.length || !myLibrariesOnly) && (
               <div className="mt-6 flex justify-center">
-                <button
-                  type="button"
+                <SlantedPill
+                  variant="primary"
                   tabIndex={0}
                   data-focusable="true"
                   onClick={handleLoadMore}
-                  className="rounded-full bg-cyan-400 px-6 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300 focus:ring-2 focus:ring-cyan-400"
+                  className="px-6 py-2 text-xs"
                 >
-                  Load More (+40)
-                </button>
+                  <span>Load More (+40)</span>
+                </SlantedPill>
               </div>
             )}
           </>

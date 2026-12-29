@@ -1,0 +1,347 @@
+:root {
+  --omia-cyan: #00d4ff;
+  --omia-cyan-light: #38e8ff;
+  --omia-cyan-muted: #00b8e6;
+  --omia-ink: #06121e;
+  --omia-bg-gap: #050b14;
+  --omia-glass: rgba(13, 19, 31, 0.8);
+  --omia-glass-subtle: rgba(11, 16, 27, 0.68);
+  --omia-glass-chip: rgba(255, 255, 255, 0.09);
+  --omia-hairline: rgba(255, 255, 255, 0.16);
+  --omia-hairline-cyan: rgba(0, 212, 255, 0.34);
+  --omia-card-radius: 18px;
+  --omia-pill-radius: 14px;
+  --omia-skew: -12deg;
+  --omia-unskew: 12deg;
+  --omia-focus-time: 135ms;
+}
+
+/* Smooth curved-rectangle dark glass containers */
+.omia-panel {
+  border-radius: var(--omia-card-radius);
+  border: 1px solid var(--omia-hairline);
+  background: var(--omia-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.omia-panel-subtle {
+  border-radius: var(--omia-card-radius);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--omia-glass-subtle);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.omia-panel-cyan {
+  border-radius: var(--omia-card-radius);
+  border: 1px solid var(--omia-hairline-cyan);
+  background: linear-gradient(
+    135deg,
+    rgba(0, 212, 255, 0.12) 0%,
+    rgba(13, 19, 31, 0.86) 52%,
+    rgba(6, 12, 22, 0.92) 100%
+  );
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* Slanted parallelogram pill with un-skewed inner content */
+.omia-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: var(--omia-pill-radius);
+  border: 1px solid var(--omia-hairline);
+  background: var(--omia-glass-subtle);
+  color: rgba(248, 250, 252, 0.92);
+  transform: skewX(var(--omia-skew));
+  transition:
+    background-color var(--omia-focus-time) ease-out,
+    border-color var(--omia-focus-time) ease-out,
+    color var(--omia-focus-time) ease-out,
+    transform var(--omia-focus-time) ease-out,
+    box-shadow var(--omia-focus-time) ease-out;
+  outline: none;
+}
+
+.omia-pill > * {
+  transform: skewX(var(--omia-unskew));
+}
+
+.omia-pill-inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  transform: skewX(var(--omia-unskew));
+}
+
+.omia-pill-inner > * {
+  transform: none;
+}
+
+.omia-pill:hover:not(:disabled) {
+  border-color: rgba(0, 212, 255, 0.65);
+  background: rgba(0, 212, 255, 0.18);
+  color: #ffffff;
+}
+
+.omia-pill:focus-visible,
+.omia-pill:focus {
+  border-color: #ffffff;
+  background: var(--omia-cyan);
+  color: var(--omia-ink) !important;
+  font-weight: 800;
+  transform: skewX(var(--omia-skew)) scale(1.03);
+  box-shadow:
+    0 0 0 2.5px var(--omia-bg-gap),
+    0 0 0 4.5px var(--omia-cyan),
+    0 0 18px rgba(0, 212, 255, 0.55);
+  outline: none !important;
+}
+
+.omia-pill:focus-visible svg,
+.omia-pill:focus svg {
+  color: var(--omia-ink) !important;
+}
+
+.omia-pill-active,
+.omia-pill[data-active="true"] {
+  border-color: var(--omia-cyan-light);
+  background: var(--omia-cyan);
+  color: var(--omia-ink) !important;
+  font-weight: 800;
+  box-shadow: 0 0 14px rgba(0, 212, 255, 0.32);
+}
+
+.omia-pill-active svg,
+.omia-pill[data-active="true"] svg {
+  color: var(--omia-ink) !important;
+}
+
+.omia-pill-primary {
+  border-color: var(--omia-cyan-light);
+  background: var(--omia-cyan);
+  color: var(--omia-ink) !important;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(0, 212, 255, 0.24);
+}
+
+.omia-pill-primary svg {
+  color: var(--omia-ink) !important;
+}
+
+.omia-pill-primary:hover:not(:disabled) {
+  background: var(--omia-cyan-light);
+  border-color: #ffffff;
+  color: var(--omia-ink) !important;
+}
+
+.omia-pill-secondary {
+  border-color: var(--omia-hairline);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  font-weight: 700;
+}
+
+.omia-pill-danger {
+  border-color: rgba(251, 113, 133, 0.45);
+  background: rgba(244, 63, 94, 0.16);
+  color: #fecdd3;
+  font-weight: 700;
+}
+
+.omia-pill-danger:hover:not(:disabled) {
+  border-color: rgba(251, 113, 133, 0.85);
+  background: rgba(244, 63, 94, 0.28);
+  color: #ffffff;
+}
+
+.omia-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Non-interactive slanted version / status badge */
+.omia-badge-slanted {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 10px;
+  border: 1px solid var(--omia-cyan-light);
+  background: var(--omia-cyan);
+  color: var(--omia-ink);
+  font-weight: 900;
+  transform: skewX(var(--omia-skew));
+  box-shadow: 0 0 12px rgba(0, 212, 255, 0.35);
+}
+
+.omia-badge-slanted > * {
+  transform: skewX(var(--omia-unskew));
+}
+
+.omia-badge-glass {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 10px;
+  border: 1px solid var(--omia-hairline-cyan);
+  background: rgba(0, 212, 255, 0.14);
+  color: var(--omia-cyan-light);
+  font-weight: 800;
+  transform: skewX(var(--omia-skew));
+}
+
+.omia-badge-glass > * {
+  transform: skewX(var(--omia-unskew));
+}
+
+/* Curved-rectangle interactive media/content cards */
+.omia-card {
+  border-radius: 18px;
+  border: 1px solid var(--omia-hairline);
+  background: var(--omia-glass-subtle);
+  transition:
+    border-color var(--omia-focus-time) ease-out,
+    background-color var(--omia-focus-time) ease-out,
+    transform var(--omia-focus-time) ease-out,
+    box-shadow var(--omia-focus-time) ease-out;
+  outline: none;
+}
+
+.omia-card:hover {
+  border-color: rgba(0, 212, 255, 0.65);
+  background: rgba(16, 26, 44, 0.85);
+}
+
+.omia-card:focus-visible,
+.omia-card:focus {
+  border-color: var(--omia-cyan);
+  box-shadow:
+    0 0 0 2px var(--omia-bg-gap),
+    0 0 0 4px var(--omia-cyan),
+    0 0 20px rgba(0, 212, 255, 0.45);
+  transform: scale(1.02);
+  outline: none !important;
+}
+
+/* Poster cards keep artwork visible with a crisp 3.5px cyan border on focus */
+.omia-poster-btn {
+  border-radius: 18px;
+  outline: none !important;
+  transition: transform var(--omia-focus-time) ease-out;
+}
+
+.omia-poster-frame {
+  border-radius: 18px;
+  border: 1px solid var(--omia-hairline);
+  transition:
+    border-color var(--omia-focus-time) ease-out,
+    border-width var(--omia-focus-time) ease-out,
+    box-shadow var(--omia-focus-time) ease-out;
+}
+
+.omia-poster-btn:hover .omia-poster-frame {
+  border-color: rgba(0, 212, 255, 0.85);
+  box-shadow: 0 0 16px rgba(0, 212, 255, 0.35);
+}
+
+.omia-poster-btn:focus-visible,
+.omia-poster-btn:focus {
+  transform: scale(1.04);
+  outline: none !important;
+}
+
+.omia-poster-btn:focus-visible .omia-poster-frame,
+.omia-poster-btn:focus .omia-poster-frame {
+  border: 3.5px solid var(--omia-cyan);
+  box-shadow:
+    0 0 20px rgba(0, 212, 255, 0.55),
+    0 0 0 1px rgba(5, 11, 20, 0.85);
+}
+
+/* Slanted cyan toggle switch */
+.omia-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 54px;
+  height: 28px;
+  padding: 3px;
+  border-radius: 12px;
+  border: 1px solid var(--omia-hairline);
+  background: var(--omia-glass-chip);
+  transform: skewX(-10deg);
+  transition:
+    background-color var(--omia-focus-time) ease-out,
+    border-color var(--omia-focus-time) ease-out,
+    box-shadow var(--omia-focus-time) ease-out;
+  outline: none;
+  flex-shrink: 0;
+}
+
+.omia-toggle[data-checked="true"] {
+  border-color: var(--omia-cyan-light);
+  background: var(--omia-cyan);
+}
+
+.omia-toggle:focus-visible,
+.omia-toggle:focus {
+  border-color: #ffffff;
+  box-shadow:
+    0 0 0 2.5px var(--omia-bg-gap),
+    0 0 0 4.5px var(--omia-cyan),
+    0 0 14px rgba(0, 212, 255, 0.5);
+  outline: none !important;
+}
+
+.omia-toggle-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.82);
+  transform: translateX(0) skewX(10deg);
+  transition: transform var(--omia-focus-time) ease-out, background-color var(--omia-focus-time) ease-out;
+}
+
+.omia-toggle[data-checked="true"] .omia-toggle-thumb {
+  background: var(--omia-ink);
+  transform: translateX(25px) skewX(10deg);
+}
+
+/* Curved hero banner frame */
+.omia-hero {
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  background: #070d18;
+}
+
+/* Compact non-focusable slanted status toast */
+.omia-toast {
+  border-radius: 12px;
+  border: 1px solid rgba(0, 212, 255, 0.55);
+  background: rgba(6, 12, 22, 0.92);
+  color: #e0f7ff;
+  transform: skewX(-10deg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 14px rgba(0, 212, 255, 0.22);
+}
+
+.omia-toast > * {
+  transform: skewX(10deg);
+}
+
+/* Modal dialog curved dark glass frame */
+.omia-modal {
+  border-radius: 22px;
+  border: 1px solid var(--omia-hairline-cyan);
+  background: rgba(9, 15, 28, 0.95);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 28px rgba(0, 212, 255, 0.14);
+}
