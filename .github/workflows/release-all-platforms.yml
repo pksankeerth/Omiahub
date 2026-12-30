@@ -45,6 +45,7 @@ jobs:
           projectId: my-streaming-apps-cloud
           target: fluxhub
           channelId: live
+          firebaseToolsVersion: 15.5.1
 
       - name: Upload Web Bundle
         uses: actions/upload-artifact@v4
