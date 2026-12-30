@@ -69,9 +69,9 @@ import { SlantedPill, StatusToast } from './components/SlantedUi';
 import { loadUiPrefs } from './services/sourcesRegistry';
 import { installSpatialNavigation } from './utils/spatialNav';
 
-const APP_VERSION = '0.3.28';
-const ALIGNED_APP_VERSION = '0.5.53';
-const ALIGNED_BUILD_NUMBER = 58;
+const APP_VERSION = '0.3.29';
+const ALIGNED_APP_VERSION = '0.5.54';
+const ALIGNED_BUILD_NUMBER = 59;
 const RESUME_PROFILE_KEY = 'fluxhub_resume_profile_v1';
 
 interface ResumeProfilePayload {
@@ -156,33 +156,8 @@ export function App() {
     }).then((note) => setReleaseBanner(note));
   }, []);
 
-  // Ensure clicking or pressing Enter/OK on any input on Fire TV opens the soft keyboard
-  useEffect(() => {
-    const triggerKeyboardForTarget = (target: EventTarget | null) => {
-      if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
-      if (target instanceof HTMLInputElement) {
-        const t = (target.type || 'text').toLowerCase();
-        if (!['text', 'search', 'email', 'password', 'url', 'tel', 'number'].includes(t)) return;
-      }
-      target.focus();
-      const win = window as unknown as {
-        FluxHubBridge?: { showSoftKeyboard?: () => void };
-        FluxHubAndroid?: { showSoftKeyboard?: () => void };
-      };
-      (win.FluxHubBridge || win.FluxHubAndroid)?.showSoftKeyboard?.();
-    };
-
-    const onClick = (e: MouseEvent) => triggerKeyboardForTarget(e.target);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter') triggerKeyboardForTarget(e.target);
-    };
-    document.addEventListener('click', onClick, true);
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      document.removeEventListener('click', onClick, true);
-      document.removeEventListener('keydown', onKeyDown, true);
-    };
-  }, []);
+  // TV D-pad input focus & on-demand soft keyboard are managed globally by installTvDpadInputs
+  // inside installSpatialNavigation() so focusing inputs never auto-opens the keyboard or traps arrows.
 
   // Load IndexedDB cached PrimeHub/PrimeServe + Flix-Stream catalogs for instant Search & Discover
   useEffect(() => {

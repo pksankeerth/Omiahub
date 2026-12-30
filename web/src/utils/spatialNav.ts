@@ -1,3 +1,11 @@
+import {
+  enterInputEditing,
+  exitInputEditing,
+  installTvDpadInputs,
+  isInputEditing,
+  isTextInputElement,
+} from './tvInputNav';
+
 export type DpadDirection = 'up' | 'down' | 'left' | 'right';
 
 const FOCUSABLE_SELECTOR = [
@@ -140,7 +148,7 @@ export function installSpatialNavigation(options: SpatialNavOptions): () => void
     window.requestAnimationFrame(restoreLostFocus);
   };
 
-  const moveFocus = (direction: DpadDirection): boolean => {
+  const moveFocus = (direction: DpadDirection, fromNative = false): boolean => {
     const playerOverlay = document.querySelector<HTMLElement>('[data-player-overlay="true"]');
     if (playerOverlay && playerOverlay.dataset.hudVisible === 'false') {
       const keyMap: Record<DpadDirection, string> = {
@@ -154,22 +162,29 @@ export function installSpatialNavigation(options: SpatialNavOptions): () => void
     }
 
     const active = document.activeElement as HTMLElement | null;
-    const overlay = getTopmostOverlay();
 
-    if (
-      active &&
-      (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') &&
-      (direction === 'left' || direction === 'right')
-    ) {
-      const input = active as HTMLInputElement;
-      if (input.value && input.value.length > 0 && direction === 'right') {
-        return false;
+    if (active && isTextInputElement(active)) {
+      if (isInputEditing(active)) {
+        if (direction === 'left' || direction === 'right') {
+          if (fromNative) {
+            try {
+              const len = active.value.length;
+              const pos = active.selectionStart ?? len;
+              const nextPos = direction === 'left' ? Math.max(0, pos - 1) : Math.min(len, pos + 1);
+              active.setSelectionRange(nextPos, nextPos);
+            } catch {
+              // email / number inputs may throw on setSelectionRange
+            }
+          }
+          return false;
+        }
+        // Up/Down exits editing and dismisses keyboard before moving focus
+        exitInputEditing(active, { hideKeyboard: true });
       }
-      if (input.value && input.value.length > 0 && direction === 'left' && (input.selectionStart ?? 0) > 0) {
-        return false;
-      }
+      // When NOT editing, allow all 4 D-pad arrows to move focus smoothly past the input
     }
 
+    const overlay = getTopmostOverlay();
     if (overlay) {
       const modalCandidates = getCandidates(overlay).filter((el) => el !== active);
       if (modalCandidates.length === 0) return false;
@@ -263,25 +278,44 @@ export function installSpatialNavigation(options: SpatialNavOptions): () => void
     return false;
   };
 
-  const triggerSelect = (): boolean => {
+  const triggerSelect = (): 'entered_input' | 'exited_input' | 'clicked' | 'noop' => {
     const playerOverlay = document.querySelector<HTMLElement>('[data-player-overlay="true"]');
     if (playerOverlay && playerOverlay.dataset.hudVisible === 'false') {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      return true;
+      return 'clicked';
     }
     const active = document.activeElement as HTMLElement | null;
     if (!active || active === document.body) {
       moveFocus('down');
-      return true;
+      return 'clicked';
     }
-    if (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT') {
-      return false;
+    if (isTextInputElement(active)) {
+      if (isInputEditing(active)) {
+        if (active.tagName === 'INPUT') {
+          exitInputEditing(active, { hideKeyboard: true });
+          if (active.dataset.tvEnterAction !== 'stay') {
+            moveFocus('down');
+          }
+          return 'exited_input';
+        }
+        return 'noop';
+      }
+      enterInputEditing(active, { openKeyboard: true });
+      return 'entered_input';
+    }
+    if (active.tagName === 'SELECT') {
+      return 'noop';
     }
     active.click();
-    return true;
+    return 'clicked';
   };
 
-  const handleBackAction = (): 'closed_modal' | 'went_home' | 'at_home' => {
+  const handleBackAction = (): 'exited_input_edit' | 'closed_modal' | 'went_home' | 'at_home' => {
+    const active = document.activeElement as HTMLElement | null;
+    if (active && isTextInputElement(active) && isInputEditing(active)) {
+      exitInputEditing(active, { hideKeyboard: true });
+      return 'exited_input_edit';
+    }
     const overlay = getTopmostOverlay();
     if (overlay) {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -293,12 +327,18 @@ export function installSpatialNavigation(options: SpatialNavOptions): () => void
 
   const w = window as unknown as {
     __fluxhubDpadMove?: (d: DpadDirection) => boolean;
-    __fluxhubDpadSelect?: () => boolean;
-    __fluxhubBackAction?: () => 'closed_modal' | 'went_home' | 'at_home';
+    __fluxhubDpadSelect?: () => 'entered_input' | 'exited_input' | 'clicked' | 'noop';
+    __fluxhubBackAction?: () => 'exited_input_edit' | 'closed_modal' | 'went_home' | 'at_home';
   };
-  w.__fluxhubDpadMove = moveFocus;
+  w.__fluxhubDpadMove = (d: DpadDirection) => moveFocus(d, true);
   w.__fluxhubDpadSelect = triggerSelect;
   w.__fluxhubBackAction = handleBackAction;
+
+  const cleanupTvInputs = installTvDpadInputs({
+    onMoveNext: (_el, dir) => {
+      moveFocus(dir);
+    },
+  });
 
   const onKeyDown = (e: KeyboardEvent) => {
     const dirMap: Record<string, DpadDirection> = {
@@ -370,6 +410,7 @@ export function installSpatialNavigation(options: SpatialNavOptions): () => void
   document.addEventListener('focusout', onFocusOut);
 
   return () => {
+    cleanupTvInputs();
     observer.disconnect();
     window.removeEventListener('keydown', onKeyDown);
     document.removeEventListener('focusin', onFocusIn);

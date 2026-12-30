@@ -37,11 +37,27 @@ private class FluxHubJsBridge(
     private val appContext: Context,
     private val onCheckUpdates: () -> Unit,
     private val onPlayNative: (String, String, String) -> Unit,
-    private val onShowSoftKeyboard: () -> Unit
+    private val onShowSoftKeyboard: () -> Unit,
+    private val onHideSoftKeyboard: () -> Unit
 ) {
     @JavascriptInterface
     fun showSoftKeyboard() {
         onShowSoftKeyboard()
+    }
+
+    @JavascriptInterface
+    fun hideSoftKeyboard() {
+        onHideSoftKeyboard()
+    }
+
+    @JavascriptInterface
+    fun showKeyboard() {
+        onShowSoftKeyboard()
+    }
+
+    @JavascriptInterface
+    fun hideKeyboard() {
+        onHideSoftKeyboard()
     }
     @JavascriptInterface
     fun checkForUpdates() {
@@ -113,25 +129,30 @@ private class DpadWebView(
                 evaluateJavascript(
                     """
                     (function() {
+                      if (window.__fluxhubDpadSelect) {
+                        return String(window.__fluxhubDpadSelect() || 'clicked');
+                      }
                       var el = document.activeElement;
                       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) {
-                        return 'native';
+                        return 'entered_input';
                       }
-                      if (window.__fluxhubDpadSelect) {
-                        window.__fluxhubDpadSelect();
-                      } else if (el && typeof el.click === 'function') {
+                      if (el && typeof el.click === 'function') {
                         el.click();
                       }
-                      return 'js';
+                      return 'clicked';
                     })();
                     """.trimIndent()
                 ) { result ->
-                    if (result != null && result.contains("native")) {
-                        post {
+                    val cleaned = result?.trim('"') ?: ""
+                    when (cleaned) {
+                        "entered_input", "native" -> post {
                             requestFocus()
-                            super.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
                             val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
                             imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+                        }
+                        "exited_input" -> post {
+                            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                            imm?.hideSoftInputFromWindow(windowToken, 0)
                         }
                     }
                 }
@@ -167,12 +188,25 @@ fun FluxHubWebShell(
         }
     }
 
-    val bridge = remember(context, onCheckUpdates, onPlayNative, triggerSoftKeyboard) {
+    val hideSoftKeyboard = remember(context) {
+        {
+            webViewHolder[0]?.let { wv ->
+                wv.post {
+                    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                    imm?.hideSoftInputFromWindow(wv.windowToken, 0)
+                }
+            }
+            Unit
+        }
+    }
+
+    val bridge = remember(context, onCheckUpdates, onPlayNative, triggerSoftKeyboard, hideSoftKeyboard) {
         FluxHubJsBridge(
             appContext = context.applicationContext,
             onCheckUpdates = onCheckUpdates,
             onPlayNative = onPlayNative,
-            onShowSoftKeyboard = triggerSoftKeyboard
+            onShowSoftKeyboard = triggerSoftKeyboard,
+            onHideSoftKeyboard = hideSoftKeyboard
         )
     }
 
@@ -206,6 +240,7 @@ fun FluxHubWebShell(
 
             addJavascriptInterface(bridge, "FluxHubAndroid")
             addJavascriptInterface(bridge, "FluxHubBridge")
+            addJavascriptInterface(bridge, "AndroidBridge")
 
             webChromeClient = object : WebChromeClient() {
                 private var customView: View? = null
@@ -299,7 +334,7 @@ fun FluxHubWebShell(
                           if (document.getElementById('fluxhub-tv-dpad-style')) return;
                           var style = document.createElement('style');
                           style.id = 'fluxhub-tv-dpad-style';
-                          style.textContent = 'button:focus, a:focus, input:focus, select:focus, [role="button"]:focus, [data-focusable="true"]:focus, [tabindex="0"]:focus { outline: 2.5px solid #00E5FF !important; outline-offset: 2px !important; }';
+                          style.textContent = 'button:not(.omia-pill):not(.omia-card):not(.omia-poster-btn):not(.omia-toggle):focus, a:not(.omia-pill):focus, input:not([data-tv-editing]):focus, select:focus, [role="button"]:not(.omia-pill):not(.omia-card):focus, [data-focusable="true"]:not(.omia-pill):not(.omia-card):not(.omia-poster-btn):not(.omia-toggle):not([data-tv-editing]):focus, [tabindex="0"]:not(.omia-pill):not(.omia-card):not(.omia-poster-btn):not(.omia-toggle):not([data-tv-editing]):focus { outline: 2.5px solid #00D4FF !important; outline-offset: 2px !important; }';
                           document.head.appendChild(style);
                         })();
                         """.trimIndent(),

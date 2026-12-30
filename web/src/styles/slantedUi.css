@@ -345,3 +345,29 @@
   -webkit-backdrop-filter: blur(18px);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 28px rgba(0, 212, 255, 0.14);
 }
+
+/* TV D-pad safe input states: cyan highlight on focus, stronger ring while editing */
+input[data-tv-editing="false"]:focus,
+input[data-tv-editing="false"]:focus-visible,
+textarea[data-tv-editing="false"]:focus,
+textarea[data-tv-editing="false"]:focus-visible {
+  border-color: var(--omia-cyan) !important;
+  box-shadow:
+    0 0 0 2px var(--omia-bg-gap),
+    0 0 0 4px var(--omia-cyan),
+    0 0 14px rgba(0, 212, 255, 0.45) !important;
+  outline: none !important;
+  caret-color: transparent;
+}
+
+input[data-tv-editing="true"]:focus,
+textarea[data-tv-editing="true"]:focus {
+  border-color: #ffffff !important;
+  background-color: rgba(0, 212, 255, 0.12) !important;
+  box-shadow:
+    0 0 0 2px var(--omia-bg-gap),
+    0 0 0 4.5px var(--omia-cyan-light),
+    0 0 20px rgba(0, 212, 255, 0.58) !important;
+  outline: none !important;
+  caret-color: var(--omia-cyan-light);
+}

@@ -1435,9 +1435,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="Email address"
+                      aria-label="Email address"
+                      data-tv-field="signin-email"
                       tabIndex={0}
                       data-focusable="true"
-                      className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs text-white outline-none focus:border-cyan-400 focus:ring-2 focus:ring-[#00E5FF]"
+                      className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs text-white outline-none transition focus:border-[#00D4FF]"
                     />
                     <div className="relative">
                       <input
@@ -1445,9 +1447,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="Password (min 6 characters)"
+                        aria-label="Password"
+                        data-tv-field="signin-password"
                         tabIndex={0}
                         data-focusable="true"
-                        className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 pr-9 text-xs text-white outline-none focus:border-cyan-400 focus:ring-2 focus:ring-[#00E5FF]"
+                        className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 pr-9 text-xs text-white outline-none transition focus:border-[#00D4FF]"
                       />
                       <button
                         type="button"
@@ -1455,18 +1459,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         data-focusable="true"
                         onClick={() => setShowAuthPass((v) => !v)}
                         aria-label={showAuthPass ? 'Hide password' : 'Show password'}
-                        className="absolute right-2.5 top-2 rounded p-0.5 text-slate-400 hover:text-white focus:ring-2 focus:ring-[#00E5FF] focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
+                        className="absolute right-2.5 top-2 rounded p-0.5 text-slate-400 hover:text-white focus:ring-2 focus:ring-[#00D4FF]"
                       >
                         {showAuthPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
                     </div>
+                    <p className="text-[10px] text-slate-400">
+                      Press OK on a field to type · Press Back/Done when finished
+                    </p>
                     <div className="flex flex-wrap gap-2">
                       <SlantedPill
                         variant="primary"
                         tabIndex={0}
                         data-focusable="true"
-                        disabled={syncing || !email.trim() || !password}
+                        disabled={syncing}
+                        aria-disabled={syncing || !email.trim() || !password}
                         onClick={async () => {
+                          if (!email.trim() || !password) {
+                            setAuthError('Enter your email address and password to sign in.');
+                            return;
+                          }
                           setSyncing(true);
                           setAuthError(null);
                           try {
@@ -1477,7 +1489,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             setSyncing(false);
                           }
                         }}
-                        className="px-4 py-1.5 text-xs"
+                        className={`px-4 py-1.5 text-xs ${!email.trim() || !password ? 'opacity-70' : ''}`}
                       >
                         <span>{syncing ? 'Signing In...' : 'Sign In'}</span>
                       </SlantedPill>
@@ -1485,8 +1497,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         variant="secondary"
                         tabIndex={0}
                         data-focusable="true"
-                        disabled={syncing || !email.trim() || password.length < 6}
+                        disabled={syncing}
+                        aria-disabled={syncing || !email.trim() || password.length < 6}
                         onClick={async () => {
+                          if (!email.trim() || password.length < 6) {
+                            setAuthError('Enter a valid email and a password of at least 6 characters.');
+                            return;
+                          }
                           setSyncing(true);
                           setAuthError(null);
                           try {
@@ -1500,7 +1517,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             setSyncing(false);
                           }
                         }}
-                        className="px-4 py-1.5 text-xs"
+                        className={`px-4 py-1.5 text-xs ${!email.trim() || password.length < 6 ? 'opacity-70' : ''}`}
                       >
                         <span>Create New User</span>
                       </SlantedPill>
@@ -1652,10 +1669,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex items-center gap-2.5">
                   <h2 className="text-xl font-extrabold text-white">OmiaHub Web</h2>
                   <span className="omia-badge-slanted px-2.5 py-0.5 text-[10px]">
-                    <span>v0.5.53 · Build 58</span>
+                    <span>v0.5.54 · Build 59</span>
                   </span>
                 </div>
-                <p className="text-xs text-slate-300">Version 0.3.28 (Aligned with OmiaHub Fire TV v0.5.53 · Build 58)</p>
+                <p className="text-xs text-slate-300">Version 0.3.29 (Aligned with OmiaHub Fire TV v0.5.54 · Build 59)</p>
                 <p className="text-xs text-slate-400">
                   React + TypeScript + Vite + Tailwind CSS + hls.js · 100% Ad-Free
                 </p>
