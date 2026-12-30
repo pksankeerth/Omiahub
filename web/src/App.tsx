@@ -65,13 +65,13 @@ import { SettingsTab, SettingsView } from './components/SettingsView';
 import { DetailsModal } from './components/DetailsModal';
 import { PlayerMediaContext, WebPlayerOverlay } from './components/WebPlayerOverlay';
 import { PosterShelf } from './components/PosterShelf';
-import { SlantedPill, StatusToast } from './components/SlantedUi';
+import { SlantedPill, StatusToast, UpdateDialog } from './components/SlantedUi';
 import { loadUiPrefs } from './services/sourcesRegistry';
 import { installSpatialNavigation } from './utils/spatialNav';
 
-const APP_VERSION = '0.3.29';
-const ALIGNED_APP_VERSION = '0.5.54';
-const ALIGNED_BUILD_NUMBER = 59;
+const APP_VERSION = '0.3.30';
+const ALIGNED_APP_VERSION = '0.5.55';
+const ALIGNED_BUILD_NUMBER = 60;
 const RESUME_PROFILE_KEY = 'fluxhub_resume_profile_v1';
 
 interface ResumeProfilePayload {
@@ -136,6 +136,8 @@ export function App() {
   const [discoverFilter, setDiscoverFilter] = useState<MultiDiscoverFilterState>(DEFAULT_MULTI_DISCOVER_FILTER);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [releaseBanner, setReleaseBanner] = useState<ReleaseNotification | null>(null);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const dismissedUpdateKeyRef = useRef<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
@@ -148,13 +150,37 @@ export function App() {
 
   const firstPosterRef = useRef<HTMLButtonElement | null>(null);
 
-  useEffect(() => {
-    fetchLiveCatalog().then((items) => setCatalog(items));
+  const runUpdateCheck = useCallback((forceShow = false) => {
     checkReleaseNotification(APP_VERSION, {
       nativeVersion: ALIGNED_APP_VERSION,
       nativeBuild: ALIGNED_BUILD_NUMBER,
-    }).then((note) => setReleaseBanner(note));
+    }).then((note) => {
+      if (!note) return;
+      const updateKey = `${note.version}#${note.build ?? 0}`;
+      setReleaseBanner(note);
+      if (
+        note.isUpdateAvailable &&
+        (forceShow || dismissedUpdateKeyRef.current !== updateKey)
+      ) {
+        setShowUpdateModal(true);
+      }
+    });
   }, []);
+
+  useEffect(() => {
+    fetchLiveCatalog().then((items) => setCatalog(items));
+    const timer = window.setTimeout(() => runUpdateCheck(false), 1500);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        runUpdateCheck(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [runUpdateCheck]);
 
   // TV D-pad input focus & on-demand soft keyboard are managed globally by installTvDpadInputs
   // inside installSpatialNavigation() so focusing inputs never auto-opens the keyboard or traps arrows.
@@ -505,6 +531,16 @@ export function App() {
   };
 
   const handleUpdateAndReload = useCallback(async () => {
+    const win = window as unknown as {
+      FluxHubAndroid?: { checkForUpdates?: () => void };
+      AndroidBridge?: { checkForUpdates?: () => void };
+    };
+    const nativeCheck = win.FluxHubAndroid?.checkForUpdates || win.AndroidBridge?.checkForUpdates;
+    if (typeof nativeCheck === 'function') {
+      setShowUpdateModal(false);
+      nativeCheck();
+      return;
+    }
     markReleaseSeen(APP_VERSION);
     try {
       localStorage.setItem(
@@ -530,6 +566,13 @@ export function App() {
     nextUrl.searchParams.set('v', String(Date.now()));
     window.location.replace(nextUrl.toString());
   }, [activeProfile.id, pinUnlocked]);
+
+  const handleDismissUpdateSession = useCallback(() => {
+    if (releaseBanner) {
+      dismissedUpdateKeyRef.current = `${releaseBanner.version}#${releaseBanner.build ?? 0}`;
+    }
+    setShowUpdateModal(false);
+  }, [releaseBanner]);
 
   if (showSplash) {
     return (
@@ -560,23 +603,34 @@ export function App() {
 
   if (showProfileSwitcher) {
     return (
-      <ProfilesView
-        profiles={profiles}
-        releaseBanner={releaseBanner}
-        onUpdateAndReload={handleUpdateAndReload}
-        onDismissUpdatePill={() => setReleaseBanner(null)}
-        onSelectProfile={(prof, unlocked) => {
-          setActiveProfileId(prof.id);
-          setActiveProfileIdState(prof.id);
-          setPinUnlocked(unlocked);
-          setShowProfileSwitcher(false);
-          setActiveSection('home');
-        }}
-        onUpdateProfiles={(next) => {
-          setProfiles(next);
-          saveProfiles(next);
-        }}
-      />
+      <>
+        <ProfilesView
+          profiles={profiles}
+          releaseBanner={releaseBanner}
+          onUpdateAndReload={handleUpdateAndReload}
+          onDismissUpdatePill={handleDismissUpdateSession}
+          onSelectProfile={(prof, unlocked) => {
+            setActiveProfileId(prof.id);
+            setActiveProfileIdState(prof.id);
+            setPinUnlocked(unlocked);
+            setShowProfileSwitcher(false);
+            setActiveSection('home');
+          }}
+          onUpdateProfiles={(next) => {
+            setProfiles(next);
+            saveProfiles(next);
+          }}
+        />
+        {showUpdateModal && releaseBanner?.isUpdateAvailable && (
+          <UpdateDialog
+            release={releaseBanner}
+            onUpdateNow={handleUpdateAndReload}
+            onLater={handleDismissUpdateSession}
+            primaryLabel="Update Now"
+            laterLabel="Later"
+          />
+        )}
+      </>
     );
   }
 
@@ -777,6 +831,16 @@ export function App() {
       </main>
 
       <StatusToast message={toastMessage} />
+
+      {showUpdateModal && releaseBanner?.isUpdateAvailable && (
+        <UpdateDialog
+          release={releaseBanner}
+          onUpdateNow={handleUpdateAndReload}
+          onLater={handleDismissUpdateSession}
+          primaryLabel="Update Now"
+          laterLabel="Later"
+        />
+      )}
 
       {selectedMedia && (
         <DetailsModal

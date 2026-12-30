@@ -173,6 +173,9 @@ export interface SmtpConfig {
 
 export interface ReleaseNotification {
   version: string;
+  build?: number;
+  currentVersion?: string;
+  currentBuild?: number;
   title: string;
   highlights: string[];
   publishedAt?: string;

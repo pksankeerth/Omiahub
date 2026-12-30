@@ -115,7 +115,8 @@ data class AppReleaseInfo(
     val releaseNotes: String,
     val apkDownloadUrl: String,
     val htmlReleaseUrl: String,
-    val isUpdateAvailable: Boolean
+    val isUpdateAvailable: Boolean,
+    val latestBuild: Int = 0
 )
 
 data class UserProfile(

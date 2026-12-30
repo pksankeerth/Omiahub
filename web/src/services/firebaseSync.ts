@@ -1387,6 +1387,15 @@ function isNewerVersionOrBuild(
   baselineVersion: string,
   baselineBuild: number | undefined
 ): boolean {
+  // Prefer integer build (versionCode) comparison whenever both are available
+  if (
+    typeof remoteBuild === 'number' &&
+    remoteBuild > 0 &&
+    typeof baselineBuild === 'number' &&
+    baselineBuild > 0
+  ) {
+    return remoteBuild > baselineBuild;
+  }
   const cmp = compareSemver(remoteVersion, baselineVersion);
   if (cmp > 0) return true;
   if (cmp < 0) return false;
@@ -1400,32 +1409,60 @@ function readInstalledAndroidVersion(): { version?: string; build?: number } {
   if (typeof window === 'undefined') return {};
   try {
     const win = window as unknown as {
-      FluxHubAndroid?: { getAppVersion?: () => string };
-      FluxHubBridge?: { getAppVersion?: () => string };
+      AndroidBridge?: {
+        getAppVersion?: () => string;
+        getAppVersionCode?: () => number;
+        getAppVersionName?: () => string;
+      };
+      FluxHubAndroid?: {
+        getAppVersion?: () => string;
+        getAppVersionCode?: () => number;
+        getAppVersionName?: () => string;
+      };
+      FluxHubBridge?: {
+        getAppVersion?: () => string;
+        getAppVersionCode?: () => number;
+        getAppVersionName?: () => string;
+      };
     };
-    const raw = (win.FluxHubAndroid || win.FluxHubBridge)?.getAppVersion?.();
-    if (!raw || typeof raw !== 'string') return {};
-    const verMatch = raw.match(/(\d+\.\d+\.\d+)/);
-    const buildMatch = raw.match(/build\s*(\d+)/i);
+    const bridge = win.AndroidBridge || win.FluxHubAndroid || win.FluxHubBridge;
+    const directCode = bridge?.getAppVersionCode?.();
+    const directName = bridge?.getAppVersionName?.();
+    const raw = bridge?.getAppVersion?.();
+    const verMatch = typeof raw === 'string' ? raw.match(/(\d+\.\d+\.\d+)/) : null;
+    const buildMatch = typeof raw === 'string' ? raw.match(/build\s*(\d+)/i) : null;
+    const parsedBuild =
+      typeof directCode === 'number' && Number.isFinite(directCode) && directCode > 0
+        ? directCode
+        : buildMatch
+          ? parseInt(buildMatch[1], 10)
+          : undefined;
+    const parsedVersion =
+      typeof directName === 'string' && directName.trim()
+        ? directName.trim()
+        : verMatch
+          ? verMatch[1]
+          : undefined;
     return {
-      version: verMatch ? verMatch[1] : undefined,
-      build: buildMatch ? parseInt(buildMatch[1], 10) : undefined,
+      version: parsedVersion,
+      build: parsedBuild,
     };
   } catch {
     return {};
   }
 }
 
+const REMOTE_VERSION_JSON_URL = 'https://hub.omiahub.com/version.json';
+
 export async function checkReleaseNotification(
   localVersion: string,
   context?: ReleaseCheckContext
 ): Promise<ReleaseNotification | null> {
-  const lastSeen = localStorage.getItem(LAST_SEEN_VERSION_KEY);
   const defaultHighlights = [
-    '8-item streamlined TV & Desktop navigation rail + Switch Profile anchor',
-    'Multi-user Profiles with 4-digit PIN lock & strict Kids/Restricted filtering',
-    'Cloud Sync ID (Push & Pull) + SMTP release notification hooks',
-    'Multi-platform release pipeline for Web, Mobile, Fire TV, Android TV & Google TV',
+    'Automatic launch & resume update detection with cache-busted build checks',
+    'Sequential Fire TV D-pad navigation with on-demand AndroidBridge soft keyboard',
+    'Global visible cyan scrollbars & sticky modal headers/footers',
+    'In-app APK download verification and FileProvider installer handoff',
   ];
 
   const installedNative = readInstalledAndroidVersion();
@@ -1433,47 +1470,70 @@ export async function checkReleaseNotification(
   const nativeBaselineBuild =
     typeof installedNative.build === 'number' ? installedNative.build : context?.nativeBuild;
 
-  // Check hosted version.json (tracks Fire TV / native release version & build number)
-  if (typeof window !== 'undefined' && window.location.hostname !== 'fluxhub.local') {
+  // 1) Check authoritative hosted version.json with cache-busting & no-store
+  const versionUrls = [`${REMOTE_VERSION_JSON_URL}?t=${Date.now()}`];
+  if (
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'fluxhub.local' &&
+    window.location.hostname !== 'hub.omiahub.com'
+  ) {
+    versionUrls.push(`/version.json?t=${Date.now()}`);
+  }
+
+  for (const url of versionUrls) {
     try {
-      const vjRes = await fetch(`/version.json?t=${Date.now()}`, {
+      const vjRes = await fetch(url, {
         cache: 'no-store',
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(4500),
       });
       if (vjRes.ok) {
         const vj = (await vjRes.json()) as {
           version?: string;
           build?: number;
+          buildNumber?: number;
           apkUrl?: string;
         };
         const remoteVer = typeof vj.version === 'string' ? vj.version.trim() : '';
-        const remoteBuild = typeof vj.build === 'number' ? vj.build : undefined;
+        const rawBuild = typeof vj.build === 'number' ? vj.build : vj.buildNumber;
+        const remoteBuild = typeof rawBuild === 'number' && rawBuild > 0 ? rawBuild : undefined;
         const apkUrl =
           typeof vj.apkUrl === 'string' && vj.apkUrl.startsWith('https://')
             ? vj.apkUrl
             : DEFAULT_LATEST_APK_URL;
         if (
-          remoteVer &&
           nativeBaselineVersion &&
-          isNewerVersionOrBuild(remoteVer, remoteBuild, nativeBaselineVersion, nativeBaselineBuild)
+          isNewerVersionOrBuild(
+            remoteVer || nativeBaselineVersion,
+            remoteBuild,
+            nativeBaselineVersion,
+            nativeBaselineBuild
+          )
         ) {
           return {
-            version: remoteVer,
-            title: `Update Available · v${remoteVer}`,
+            version: remoteVer || `Build ${remoteBuild}`,
+            build: remoteBuild,
+            currentVersion: nativeBaselineVersion,
+            currentBuild: nativeBaselineBuild,
+            title: `Update Available · v${remoteVer || remoteBuild}`,
             highlights: defaultHighlights,
             apkUrl,
             isUpdateAvailable: true,
           };
         }
+        // Authoritative response received and no newer build exists; still check fallback only if build missing
+        if (remoteBuild !== undefined) {
+          return null;
+        }
       }
     } catch {
-      // fallback to Firestore / GitHub
+      // try next URL or fallback
     }
   }
 
-  // Check Firestore app_releases/fluxhub_web
+  // 2) Fallback: Firestore app_releases/fluxhub_web
   try {
-    const fsRes = await fetch(`${FIRESTORE_BASE}/app_releases/fluxhub_web`, {
+    const fsRes = await fetch(`${FIRESTORE_BASE}/app_releases/fluxhub_web?t=${Date.now()}`, {
+      cache: 'no-store',
       signal: AbortSignal.timeout(4000),
     });
     if (fsRes.ok) {
@@ -1500,6 +1560,9 @@ export async function checkReleaseNotification(
       if (isNewer) {
         return {
           version: remoteVersion,
+          build: remoteBuild,
+          currentVersion: nativeBaselineVersion || localVersion,
+          currentBuild: nativeBaselineBuild,
           title: `Update Available · v${remoteVersion}`,
           highlights: Array.isArray(remoteNotes) ? remoteNotes.map(String) : defaultHighlights,
           apkUrl: DEFAULT_LATEST_APK_URL,
@@ -1511,11 +1574,15 @@ export async function checkReleaseNotification(
     // fallback to GitHub
   }
 
-  // Check latest GitHub release tag (web-v* compares with web version; v* compares with aligned native version)
+  // 3) Fallback: GitHub Releases API latest
   try {
-    const ghRes = await fetch('https://api.github.com/repos/pksankeerth/fluxhub/releases/latest', {
-      signal: AbortSignal.timeout(4000),
-    });
+    const ghRes = await fetch(
+      `https://api.github.com/repos/pksankeerth/fluxhub/releases/latest?t=${Date.now()}`,
+      {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(4000),
+      }
+    );
     if (ghRes.ok) {
       const gh = await ghRes.json();
       const rawTag = String(gh.tag_name || '');
@@ -1529,7 +1596,9 @@ export async function checkReleaseNotification(
       if (isNewer) {
         return {
           version: tag,
-          title: `New Release Available · v${tag}`,
+          currentVersion: nativeBaselineVersion || localVersion,
+          currentBuild: nativeBaselineBuild,
+          title: `Update Available · v${tag}`,
           highlights: defaultHighlights,
           publishedAt: gh.published_at,
           apkUrl: DEFAULT_LATEST_APK_URL,
@@ -1541,15 +1610,6 @@ export async function checkReleaseNotification(
     // ignore offline
   }
 
-  // Freshly updated local version notification
-  if (lastSeen !== localVersion) {
-    return {
-      version: localVersion,
-      title: `Updated to OmiaHub v${localVersion}`,
-      highlights: defaultHighlights,
-      isUpdateAvailable: false,
-    };
-  }
   return null;
 }
 

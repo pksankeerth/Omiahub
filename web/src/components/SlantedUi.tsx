@@ -169,7 +169,16 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
           </SlantedPill>
         </div>
 
-        <p className="mb-2 text-xs font-bold text-slate-200">{release.title}</p>
+        <p className="mb-1.5 text-xs font-bold text-slate-200">{release.title}</p>
+        {(release.currentVersion || release.currentBuild || release.build) && (
+          <p className="mb-3 text-xs font-extrabold text-[#38E8FF]">
+            {release.currentVersion ? `v${release.currentVersion}` : 'Installed'}
+            {release.currentBuild ? ` (Build ${release.currentBuild})` : ''}
+            {'  →  '}
+            {`v${release.version}`}
+            {release.build ? ` (Build ${release.build})` : ''}
+          </p>
+        )}
 
         <ul className="mb-5 flex flex-col gap-2 text-xs text-slate-200">
           {release.highlights.map((h, i) => (

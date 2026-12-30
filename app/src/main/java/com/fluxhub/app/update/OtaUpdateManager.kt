@@ -60,27 +60,39 @@ class OtaUpdateManager(private val context: Context) {
     }
 
     private fun fetchVersionJson(): Triple<String, Int, String>? {
-        return runCatching {
-            val conn = (URL(VERSION_JSON_URL).openConnection() as HttpsURLConnection).apply {
-                connectTimeout = 8_000
-                readTimeout = 8_000
-                requestMethod = "GET"
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "FluxHub-Android/${BuildConfig.VERSION_NAME}")
-            }
-            val code = conn.responseCode
-            if (code != 200) {
+        val ts = System.currentTimeMillis()
+        val urls = listOf(
+            "$VERSION_JSON_URL?t=$ts",
+            "$FALLBACK_VERSION_JSON_URL?t=$ts"
+        )
+        for (target in urls) {
+            val res = runCatching {
+                val conn = (URL(target).openConnection() as HttpsURLConnection).apply {
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                    requestMethod = "GET"
+                    useCaches = false
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+                    setRequestProperty("Pragma", "no-cache")
+                    setRequestProperty("User-Agent", "FluxHub-Android/${BuildConfig.VERSION_NAME}")
+                }
+                val code = conn.responseCode
+                if (code != 200) {
+                    conn.disconnect()
+                    return@runCatching null
+                }
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
                 conn.disconnect()
-                return@runCatching null
-            }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
-            val json = JSONObject(body)
-            val version = json.optString("version", "")
-            val build = json.optInt("build", json.optInt("buildNumber", 0))
-            val apkUrl = json.optString("apkUrl", DEFAULT_APK_URL)
-            if (version.isBlank() && build <= 0) null else Triple(version, build, apkUrl)
-        }.getOrNull()
+                val json = JSONObject(body)
+                val version = json.optString("version", "").trim()
+                val build = json.optInt("build", json.optInt("buildNumber", 0))
+                val apkUrl = json.optString("apkUrl", DEFAULT_APK_URL)
+                if (version.isBlank() && build <= 0) null else Triple(version, build, apkUrl)
+            }.getOrNull()
+            if (res != null) return res
+        }
+        return null
     }
 
     suspend fun checkLatestGitHubRelease(repoSlug: String = DEFAULT_REPO_SLUG): Result<AppReleaseInfo> = withContext(Dispatchers.IO) {
@@ -94,13 +106,52 @@ class OtaUpdateManager(private val context: Context) {
 
         val versionJsonMeta = fetchVersionJson()
 
+        // Prefer authoritative integer build number from cache-busted version.json first
+        if (versionJsonMeta != null && versionJsonMeta.second > 0) {
+            val (ver, build, apkUrl) = versionJsonMeta
+            val isNewerByBuild = build > BuildConfig.VERSION_CODE
+            if (isNewerByBuild) {
+                val releaseNotes = runCatching {
+                    val conn = (URL(LATEST_RELEASE_API).openConnection() as HttpsURLConnection).apply {
+                        connectTimeout = 6_000
+                        readTimeout = 6_000
+                        requestMethod = "GET"
+                        useCaches = false
+                        setRequestProperty("Accept", "application/vnd.github+json")
+                        setRequestProperty("User-Agent", "FluxHub-Android/${BuildConfig.VERSION_NAME}")
+                    }
+                    if (conn.responseCode == 200) {
+                        val body = conn.inputStream.bufferedReader().use { it.readText() }
+                        conn.disconnect()
+                        JSONObject(body).optString("body", "").takeIf { it.isNotBlank() }
+                    } else {
+                        conn.disconnect()
+                        null
+                    }
+                }.getOrNull() ?: "OmiaHub v$ver (Build $build) is ready to install."
+
+                return@withContext Result.success(
+                    AppReleaseInfo(
+                        latestVersion = ver.ifBlank { "Build $build" },
+                        releaseNotes = releaseNotes,
+                        apkDownloadUrl = apkUrl.ifBlank { DEFAULT_APK_URL },
+                        htmlReleaseUrl = "https://github.com/$cleanSlug/releases/latest",
+                        isUpdateAvailable = true,
+                        latestBuild = build
+                    )
+                )
+            }
+        }
+
         val githubResult = runCatching {
             val apiUrl = URL("https://api.github.com/repos/$cleanSlug/releases/latest")
             val conn = (apiUrl.openConnection() as HttpsURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 10_000
                 requestMethod = "GET"
+                useCaches = false
                 setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
                 setRequestProperty("User-Agent", "FluxHub-Android/${BuildConfig.VERSION_NAME}")
             }
             val code = conn.responseCode
@@ -132,14 +183,12 @@ class OtaUpdateManager(private val context: Context) {
                 }
             }
 
+            val remoteBuild = versionJsonMeta?.second ?: 0
             val isNewerByTag = isNewerVersion(tagName, BuildConfig.VERSION_NAME)
-            val isNewerByBuild = versionJsonMeta != null && (
-                versionJsonMeta.second > BuildConfig.VERSION_CODE ||
-                    (versionJsonMeta.first.isNotBlank() && isNewerVersion(versionJsonMeta.first, BuildConfig.VERSION_NAME))
-                )
+            val isNewerByBuild = remoteBuild > BuildConfig.VERSION_CODE
 
-            val displayVersion = if (versionJsonMeta != null && versionJsonMeta.second > BuildConfig.VERSION_CODE && versionJsonMeta.first.isNotBlank()) {
-                versionJsonMeta.first
+            val displayVersion = if (remoteBuild > BuildConfig.VERSION_CODE && !versionJsonMeta?.first.isNullOrBlank()) {
+                versionJsonMeta!!.first
             } else {
                 cleanTagVer
             }
@@ -149,7 +198,8 @@ class OtaUpdateManager(private val context: Context) {
                 releaseNotes = releaseBody,
                 apkDownloadUrl = apkUrl,
                 htmlReleaseUrl = htmlUrl,
-                isUpdateAvailable = isNewerByTag || isNewerByBuild
+                isUpdateAvailable = isNewerByTag || isNewerByBuild,
+                latestBuild = remoteBuild
             )
         }
 
@@ -160,15 +210,19 @@ class OtaUpdateManager(private val context: Context) {
         // Fallback to version.json if GitHub API is rate-limited or unreachable
         if (versionJsonMeta != null) {
             val (ver, build, apkUrl) = versionJsonMeta
-            val isNewer = build > BuildConfig.VERSION_CODE ||
-                (ver.isNotBlank() && isNewerVersion(ver, BuildConfig.VERSION_NAME))
+            val isNewer = if (build > 0) {
+                build > BuildConfig.VERSION_CODE
+            } else {
+                ver.isNotBlank() && isNewerVersion(ver, BuildConfig.VERSION_NAME)
+            }
             return@withContext Result.success(
                 AppReleaseInfo(
                     latestVersion = ver.ifBlank { "Build $build" },
                     releaseNotes = "OmiaHub v$ver (Build $build) is ready to install.",
                     apkDownloadUrl = apkUrl.ifBlank { DEFAULT_APK_URL },
                     htmlReleaseUrl = "https://github.com/$cleanSlug/releases/latest",
-                    isUpdateAvailable = isNewer
+                    isUpdateAvailable = isNewer,
+                    latestBuild = build
                 )
             )
         }
@@ -402,7 +456,8 @@ class OtaUpdateManager(private val context: Context) {
     companion object {
         const val DEFAULT_REPO_SLUG = "pksankeerth/fluxhub"
         const val LATEST_RELEASE_API = "https://api.github.com/repos/$DEFAULT_REPO_SLUG/releases/latest"
-        const val VERSION_JSON_URL = "https://fluxhub-tv.web.app/version.json"
+        const val VERSION_JSON_URL = "https://hub.omiahub.com/version.json"
+        const val FALLBACK_VERSION_JSON_URL = "https://fluxhub-tv.web.app/version.json"
         const val DEFAULT_APK_URL = "https://github.com/$DEFAULT_REPO_SLUG/releases/latest/download/fluxhub-release.apk"
     }
 }

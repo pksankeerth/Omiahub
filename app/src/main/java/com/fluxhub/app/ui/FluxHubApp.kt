@@ -104,22 +104,28 @@ fun FluxHubApp() {
 
     var availableUpdate by remember { mutableStateOf<AppReleaseInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var dismissedUpdateKey by remember { mutableStateOf<String?>(null) }
     var isDownloadingUpdate by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableFloatStateOf(0f) }
     var updateError by remember { mutableStateOf<String?>(null) }
+    val updateNowFocusRequester = remember { FocusRequester() }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
-    fun triggerUpdateCheck(showNoUpdateToast: Boolean) {
+    fun triggerUpdateCheck(showNoUpdateToast: Boolean, ignoreSessionDismiss: Boolean = false) {
         scope.launch {
             val res = updater.checkLatestGitHubRelease()
             res.onSuccess { info ->
+                val key = "${info.latestVersion}#${info.latestBuild}"
                 if (info.isUpdateAvailable) {
-                    availableUpdate = info
-                    updateError = null
-                    showUpdateDialog = true
+                    if (ignoreSessionDismiss || dismissedUpdateKey != key) {
+                        availableUpdate = info
+                        updateError = null
+                        showUpdateDialog = true
+                    }
                 } else if (showNoUpdateToast) {
                     Toast.makeText(
                         context,
-                        "FluxHub v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) is up to date.",
+                        "OmiaHub v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) is up to date.",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -136,7 +142,20 @@ fun FluxHubApp() {
     }
 
     LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(1500L)
         triggerUpdateCheck(showNoUpdateToast = false)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                triggerUpdateCheck(showNoUpdateToast = false)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     BackHandler(enabled = true) {
@@ -174,7 +193,7 @@ fun FluxHubApp() {
             modifier = Modifier.fillMaxSize(),
             onCheckUpdates = {
                 scope.launch(kotlinx.coroutines.Dispatchers.Main) {
-                    triggerUpdateCheck(showNoUpdateToast = true)
+                    triggerUpdateCheck(showNoUpdateToast = true, ignoreSessionDismiss = true)
                 }
             },
             onPlayNative = { url, title, sourceLabel ->
@@ -205,23 +224,36 @@ fun FluxHubApp() {
 
         if (showUpdateDialog && availableUpdate != null) {
             val info = availableUpdate!!
+            val updateKey = "${info.latestVersion}#${info.latestBuild}"
+            LaunchedEffect(showUpdateDialog, updateKey) {
+                runCatching { updateNowFocusRequester.requestFocus() }
+            }
             AlertDialog(
                 onDismissRequest = {
-                    if (!isDownloadingUpdate) showUpdateDialog = false
+                    if (!isDownloadingUpdate) {
+                        dismissedUpdateKey = updateKey
+                        showUpdateDialog = false
+                    }
                 },
                 containerColor = Color(0xFF0D1628),
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFCBD5E1),
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.border(
+                    width = 1.dp,
+                    color = Color(0x6600D4FF),
+                    shape = RoundedCornerShape(22.dp)
+                ),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Rounded.SystemUpdate,
                             contentDescription = null,
-                            tint = FluxAccentCyan
+                            tint = Color(0xFF00D4FF)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "New Update Available · v${info.latestVersion}",
+                            text = "Update Available · v${info.latestVersion}",
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 18.sp
                         )
@@ -229,11 +261,16 @@ fun FluxHubApp() {
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val targetLabel = if (info.latestBuild > 0) {
+                            "v${info.latestVersion} (Build ${info.latestBuild})"
+                        } else {
+                            "v${info.latestVersion}"
+                        }
                         Text(
-                            text = "Installed: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                            color = FluxAccentCyan,
+                            text = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})  →  $targetLabel",
+                            color = Color(0xFF38E8FF),
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = info.releaseNotes.ifBlank { "A newer OmiaHub release is ready to install." },
@@ -245,7 +282,7 @@ fun FluxHubApp() {
                             LinearProgressIndicator(
                                 progress = { downloadProgress },
                                 modifier = Modifier.fillMaxWidth(),
-                                color = FluxAccentCyan
+                                color = Color(0xFF00D4FF)
                             )
                             Text(
                                 text = "Downloading fluxhub-release.apk (${(downloadProgress * 100).toInt()}%)...",
@@ -265,6 +302,7 @@ fun FluxHubApp() {
                 confirmButton = {
                     Button(
                         enabled = !isDownloadingUpdate,
+                        modifier = Modifier.focusRequester(updateNowFocusRequester),
                         onClick = {
                             updateError = null
                             isDownloadingUpdate = true
@@ -294,22 +332,25 @@ fun FluxHubApp() {
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = FluxAccentCyan,
-                            contentColor = Color(0xFF06101E)
+                            containerColor = Color(0xFF00D4FF),
+                            contentColor = Color(0xFF06121E)
                         )
                     ) {
                         Text(
-                            text = if (isDownloadingUpdate) "Downloading..." else "Download & Install Update",
-                            fontWeight = FontWeight.Bold
+                            text = if (isDownloadingUpdate) "Downloading..." else "Update Now",
+                            fontWeight = FontWeight.ExtraBold
                         )
                     }
                 },
                 dismissButton = {
                     TextButton(
                         enabled = !isDownloadingUpdate,
-                        onClick = { showUpdateDialog = false }
+                        onClick = {
+                            dismissedUpdateKey = updateKey
+                            showUpdateDialog = false
+                        }
                     ) {
-                        Text("Later", color = Color(0xFF94A3B8))
+                        Text("Later", color = Color(0xFFCBD5E1), fontWeight = FontWeight.SemiBold)
                     }
                 }
             )

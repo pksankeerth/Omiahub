@@ -80,6 +80,16 @@ private class FluxHubJsBridge(
     }
 
     @JavascriptInterface
+    fun getAppVersionCode(): Int {
+        return BuildConfig.VERSION_CODE
+    }
+
+    @JavascriptInterface
+    fun getAppVersionName(): String {
+        return BuildConfig.VERSION_NAME
+    }
+
+    @JavascriptInterface
     fun isMeteredOrSlowConnection(): Boolean {
         return try {
             val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager

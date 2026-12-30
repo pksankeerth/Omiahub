@@ -471,7 +471,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           className="px-3.5 py-1 text-[11px]"
         >
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-          <span>OmiaHub v0.5.54 (Build 59) · Release Notes</span>
+          <span>OmiaHub v0.5.55 (Build 60) · Release Notes</span>
         </SlantedPill>
       </footer>
 
@@ -486,10 +486,10 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               <div className="flex items-center gap-2.5">
                 <span className="omia-badge-slanted px-2.5 py-0.5 text-[10px]">
                   <Sparkles className="h-3 w-3" />
-                  <span>v0.5.54</span>
+                  <span>v0.5.55</span>
                 </span>
                 <h2 className="text-base font-extrabold text-white">
-                  Build 59 · Release Notes
+                  Build 60 · Release Notes
                 </h2>
               </div>
               <SlantedPill
@@ -502,8 +502,9 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                 <X className="h-3.5 w-3.5" />
               </SlantedPill>
             </div>
-            <p className="mb-3 text-xs font-semibold text-[#38E8FF]">Web v0.3.29 · What&apos;s New</p>
+            <p className="mb-3 text-xs font-semibold text-[#38E8FF]">Web v0.3.30 · What&apos;s New</p>
             <ul className="space-y-2 text-xs text-slate-300">
+              <li>• Automatic update detection on launch &amp; resume with cache-busted integer build checks.</li>
               <li>• Fire TV D-pad safe text inputs: focus stays non-editing with #00D4FF highlight; press OK to type and Back/Done to exit.</li>
               <li>• Slanted cyan pill &amp; curved-rectangle dark glass UI across navigation, filters, modals, and Settings.</li>
               <li>• Branded OmiaHub profile gate with time-of-day greeting and tall profile cards.</li>
