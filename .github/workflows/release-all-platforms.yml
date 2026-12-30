@@ -2,6 +2,8 @@ name: FluxHub Multi-Platform Release (Web + Android + TV)
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'web-v*'
       - 'v*'
@@ -35,19 +37,7 @@ jobs:
           npm ci || npm install
           npm run build
 
-      - name: Check Firebase Secret
-        env:
-          FB_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MY_STREAMING_APPS_CLOUD }}
-          FB_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-        run: |
-          if [ -n "$FB_SA" ]; then
-            echo "HAS_FIREBASE_SECRET=true" >> "$GITHUB_ENV"
-          else
-            echo "HAS_FIREBASE_SECRET=false" >> "$GITHUB_ENV"
-          fi
-
       - name: Deploy to Firebase Hosting (fluxhub-tv)
-        if: env.HAS_FIREBASE_SECRET == 'true'
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
