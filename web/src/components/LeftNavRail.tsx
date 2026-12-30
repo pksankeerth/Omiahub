@@ -154,7 +154,7 @@ export const LeftNavRail: React.FC<LeftNavRailProps> = ({
           )}
         </button>
         {expanded && (
-          <p className="mt-2 px-2 text-[10px] text-slate-500">OmiaHub Web v0.3.27</p>
+          <p className="mt-2 px-2 text-[10px] text-slate-500">OmiaHub Web v0.3.28</p>
         )}
       </div>
     </aside>

@@ -275,14 +275,16 @@ fun FluxHubApp() {
                                 }
                                 isDownloadingUpdate = false
                                 res.onSuccess { apkFile ->
-                                    showUpdateDialog = false
-                                    updater.promptInstallApk(apkFile)
+                                    if (updater.promptInstallApk(apkFile)) {
+                                        showUpdateDialog = false
+                                    }
                                 }.onFailure { err ->
                                     updater.downloadWithDownloadManager(
                                         apkUrl = info.apkDownloadUrl,
                                         onComplete = { file ->
-                                            showUpdateDialog = false
-                                            updater.promptInstallApk(file)
+                                            if (updater.promptInstallApk(file)) {
+                                                showUpdateDialog = false
+                                            }
                                         },
                                         onError = { dmErr ->
                                             updateError = err.message ?: dmErr

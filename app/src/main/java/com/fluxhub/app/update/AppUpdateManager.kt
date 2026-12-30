@@ -4,7 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.fluxhub.app.BuildConfig
 import com.fluxhub.app.model.AppReleaseInfo
@@ -12,7 +15,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
@@ -97,6 +102,24 @@ class AppUpdateManager(private val context: Context) {
         }
     }
 
+    private fun showToast(message: String, duration: Int = Toast.LENGTH_LONG) {
+        Handler(Looper.getMainLooper()).post {
+            runCatching { Toast.makeText(context, message, duration).show() }
+        }
+    }
+
+    internal fun isValidApkFile(file: File): Boolean {
+        if (!file.exists() || file.length() < 4L) return false
+        return runCatching {
+            FileInputStream(file).use { input ->
+                val header = ByteArray(2)
+                input.read(header) == 2 &&
+                    header[0] == 0x50.toByte() &&
+                    header[1] == 0x4B.toByte()
+            }
+        }.getOrDefault(false)
+    }
+
     suspend fun downloadApk(
         apkUrl: String,
         onProgress: (Float) -> Unit
@@ -106,59 +129,128 @@ class AppUpdateManager(private val context: Context) {
         }
         runCatching {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val outFile = File(updatesDir, "FluxHub-update.apk")
+            val outFile = File(updatesDir, "fluxhub-release.apk")
             if (outFile.exists()) outFile.delete()
 
-            val conn = (URL(apkUrl).openConnection() as HttpsURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "FluxHub-Android/${BuildConfig.VERSION_NAME}")
-            }
-            val totalBytes = conn.contentLengthLong
-            conn.inputStream.use { input ->
-                FileOutputStream(outFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    var downloaded = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        output.write(buffer, 0, read)
-                        downloaded += read
-                        if (totalBytes > 0) {
-                            onProgress((downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
+            var currentUrl = apkUrl
+            var activeConn: HttpsURLConnection? = null
+            try {
+                var redirects = 0
+                while (true) {
+                    if (!currentUrl.startsWith("https://", ignoreCase = true)) {
+                        val msg = "HTTPS required for APK download."
+                        showToast(msg)
+                        throw IllegalStateException(msg)
+                    }
+                    activeConn?.disconnect()
+                    val connection = (URL(currentUrl).openConnection() as HttpsURLConnection).apply {
+                        connectTimeout = 15_000
+                        readTimeout = 30_000
+                        instanceFollowRedirects = false
+                        setRequestProperty("User-Agent", "FluxHub-Android/${BuildConfig.VERSION_NAME}")
+                    }
+                    activeConn = connection
+
+                    val code = connection.responseCode
+                    if (code in listOf(
+                            HttpURLConnection.HTTP_MOVED_PERM,
+                            HttpURLConnection.HTTP_MOVED_TEMP,
+                            HttpURLConnection.HTTP_SEE_OTHER,
+                            307,
+                            308
+                        )
+                    ) {
+                        val location = connection.getHeaderField("Location")
+                        if (location.isNullOrBlank() || redirects >= 5) {
+                            val msg = "APK download redirect failed (HTTP $code)."
+                            showToast(msg)
+                            throw IllegalStateException(msg)
+                        }
+                        currentUrl = URL(URL(currentUrl), location).toString()
+                        redirects++
+                        continue
+                    }
+
+                    if (code !in 200..299) {
+                        val msg = "APK download failed (HTTP $code)."
+                        showToast(msg)
+                        throw IllegalStateException(msg)
+                    }
+                    break
+                }
+
+                val conn = activeConn ?: throw IllegalStateException("APK download connection failed.")
+                val totalBytes = conn.contentLengthLong
+                conn.inputStream.use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        var downloaded = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            if (totalBytes > 0) {
+                                onProgress((downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
+                            }
                         }
                     }
                 }
+            } finally {
+                activeConn?.disconnect()
             }
-            conn.disconnect()
+
+            if (!isValidApkFile(outFile)) {
+                runCatching { outFile.delete() }
+                val msg = "Downloaded file is not a valid APK (possible error page or 404)."
+                showToast(msg)
+                throw IllegalStateException(msg)
+            }
+
             onProgress(1f)
             outFile
         }
     }
 
-    fun promptInstallApk(apkFile: File) {
+    fun promptInstallApk(apkFile: File): Boolean {
+        if (!isValidApkFile(apkFile)) {
+            runCatching { if (apkFile.exists()) apkFile.delete() }
+            showToast("Downloaded file is not a valid APK (possible error page or 404).")
+            return false
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            showToast("Allow OmiaHub to install unknown apps, then tap Update again")
             val permIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}")
             ).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(permIntent)
-            return
+            return runCatching {
+                context.startActivity(permIntent)
+                false
+            }.getOrElse {
+                showToast("Open Fire TV Settings to allow OmiaHub to install unknown apps, then tap Update again.")
+                false
+            }
         }
 
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(installIntent)
+            true
+        }.getOrElse { err ->
+            showToast("Unable to launch installer: ${err.message ?: "unknown error"}")
+            false
         }
-        context.startActivity(installIntent)
     }
 }

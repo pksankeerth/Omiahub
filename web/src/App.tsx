@@ -69,9 +69,9 @@ import { SlantedPill, StatusToast } from './components/SlantedUi';
 import { loadUiPrefs } from './services/sourcesRegistry';
 import { installSpatialNavigation } from './utils/spatialNav';
 
-const APP_VERSION = '0.3.27';
-const ALIGNED_APP_VERSION = '0.5.52';
-const ALIGNED_BUILD_NUMBER = 56;
+const APP_VERSION = '0.3.28';
+const ALIGNED_APP_VERSION = '0.5.53';
+const ALIGNED_BUILD_NUMBER = 58;
 const RESUME_PROFILE_KEY = 'fluxhub_resume_profile_v1';
 
 interface ResumeProfilePayload {

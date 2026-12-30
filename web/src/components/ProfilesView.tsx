@@ -471,7 +471,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           className="px-3.5 py-1 text-[11px]"
         >
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-          <span>OmiaHub v0.5.52 (Build 57) · Release Notes</span>
+          <span>OmiaHub v0.5.53 (Build 58) · Release Notes</span>
         </SlantedPill>
       </footer>
 
@@ -486,10 +486,10 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               <div className="flex items-center gap-2.5">
                 <span className="omia-badge-slanted px-2.5 py-0.5 text-[10px]">
                   <Sparkles className="h-3 w-3" />
-                  <span>v0.5.52</span>
+                  <span>v0.5.53</span>
                 </span>
                 <h2 className="text-base font-extrabold text-white">
-                  Build 57 · Release Notes
+                  Build 58 · Release Notes
                 </h2>
               </div>
               <SlantedPill
@@ -502,7 +502,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                 <X className="h-3.5 w-3.5" />
               </SlantedPill>
             </div>
-            <p className="mb-3 text-xs font-semibold text-[#38E8FF]">Web v0.3.27 · What&apos;s New</p>
+            <p className="mb-3 text-xs font-semibold text-[#38E8FF]">Web v0.3.28 · What&apos;s New</p>
             <ul className="space-y-2 text-xs text-slate-300">
               <li>• Slanted cyan pill &amp; curved-rectangle dark glass UI across navigation, filters, modals, and Settings.</li>
               <li>• Branded OmiaHub profile gate with time-of-day greeting and tall profile cards.</li>

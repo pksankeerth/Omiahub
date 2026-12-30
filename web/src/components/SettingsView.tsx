@@ -1652,10 +1652,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex items-center gap-2.5">
                   <h2 className="text-xl font-extrabold text-white">OmiaHub Web</h2>
                   <span className="omia-badge-slanted px-2.5 py-0.5 text-[10px]">
-                    <span>v0.5.52 · Build 57</span>
+                    <span>v0.5.53 · Build 58</span>
                   </span>
                 </div>
-                <p className="text-xs text-slate-300">Version 0.3.27 (Aligned with OmiaHub Fire TV v0.5.52 · Build 57)</p>
+                <p className="text-xs text-slate-300">Version 0.3.28 (Aligned with OmiaHub Fire TV v0.5.53 · Build 58)</p>
                 <p className="text-xs text-slate-400">
                   React + TypeScript + Vite + Tailwind CSS + hls.js · 100% Ad-Free
                 </p>
