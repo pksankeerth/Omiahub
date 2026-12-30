@@ -125,39 +125,9 @@ private class DpadWebView(
         }
 
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                evaluateJavascript(
-                    """
-                    (function() {
-                      if (window.__fluxhubDpadSelect) {
-                        return String(window.__fluxhubDpadSelect() || 'clicked');
-                      }
-                      var el = document.activeElement;
-                      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) {
-                        return 'entered_input';
-                      }
-                      if (el && typeof el.click === 'function') {
-                        el.click();
-                      }
-                      return 'clicked';
-                    })();
-                    """.trimIndent()
-                ) { result ->
-                    val cleaned = result?.trim('"') ?: ""
-                    when (cleaned) {
-                        "entered_input", "native" -> post {
-                            requestFocus()
-                            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                            imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
-                        }
-                        "exited_input" -> post {
-                            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                            imm?.hideSoftInputFromWindow(windowToken, 0)
-                        }
-                    }
-                }
-            }
-            return true
+            // Do not swallow DPAD_CENTER / ENTER before it reaches the WebView so DOM keydown/click
+            // handlers and native InputConnection activation both receive the event cleanly.
+            return super.dispatchKeyEvent(event)
         }
 
         return super.dispatchKeyEvent(event)

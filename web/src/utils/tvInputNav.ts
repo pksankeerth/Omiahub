@@ -75,9 +75,11 @@ function lockInputForDpadNav(el: HTMLInputElement | HTMLTextAreaElement): void {
   el.dataset.tvEditing = 'false';
 }
 
+const syntheticClickGuard = new WeakSet<HTMLElement>();
+
 export function enterInputEditing(
   el: HTMLInputElement | HTMLTextAreaElement,
-  options?: { openKeyboard?: boolean }
+  options?: { openKeyboard?: boolean; triggerClick?: boolean }
 ): void {
   if (el.dataset.tvOrigReadonly === '1') {
     return;
@@ -98,6 +100,15 @@ export function enterInputEditing(
   }
   el.dataset.tvEditing = 'true';
   el.focus({ preventScroll: true });
+
+  if (options?.triggerClick !== false) {
+    syntheticClickGuard.add(el);
+    try {
+      el.click();
+    } finally {
+      window.setTimeout(() => syntheticClickGuard.delete(el), 0);
+    }
+  }
 
   // Place caret at end for convenient editing (ignore input types that disallow selectionRange)
   try {
@@ -187,8 +198,9 @@ export function installTvDpadInputs(options: TvDpadInputControllerOptions = {}):
   const onClick = (e: MouseEvent) => {
     const target = e.target;
     if (!isTextInputElement(target)) return;
+    if (syntheticClickGuard.has(target)) return;
     if (target.dataset.tvEditing !== 'true') {
-      enterInputEditing(target, { openKeyboard: true });
+      enterInputEditing(target, { openKeyboard: true, triggerClick: false });
     }
   };
 

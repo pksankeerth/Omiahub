@@ -44,9 +44,15 @@ function getCandidates(root: ParentNode): HTMLElement[] {
 
 function focusElement(el: HTMLElement) {
   el.focus({ preventScroll: true });
-  el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' as ScrollBehavior });
 }
 
+/**
+ * Sequential adjacent-neighbor D-pad navigation:
+ * - Left / Right: step one element at a time within the same visual row first.
+ * - Up / Down: step to the closest adjacent visual row (never skipping intermediate rows),
+ *   picking the most horizontally aligned element in that row.
+ */
 function pickBestCandidate(
   activeRect: DOMRect,
   candidates: HTMLElement[],
@@ -55,49 +61,80 @@ function pickBestCandidate(
   const aCx = activeRect.left + activeRect.width / 2;
   const aCy = activeRect.top + activeRect.height / 2;
 
-  let best: HTMLElement | null = null;
-  let bestScore = Number.POSITIVE_INFINITY;
+  if (direction === 'left' || direction === 'right') {
+    const sameRow: Array<{ el: HTMLElement; dx: number; dy: number }> = [];
+    const fallback: Array<{ el: HTMLElement; score: number }> = [];
 
+    for (const cand of candidates) {
+      const r = cand.getBoundingClientRect();
+      const cCx = r.left + r.width / 2;
+      const cCy = r.top + r.height / 2;
+      const dx = direction === 'right' ? cCx - aCx : aCx - cCx;
+      if (dx <= 4) continue;
+
+      const dy = Math.abs(cCy - aCy);
+      const minH = Math.max(20, Math.min(activeRect.height, r.height));
+      const verticalOverlap =
+        Math.min(activeRect.bottom, r.bottom) - Math.max(activeRect.top, r.top);
+      const isSameRow = verticalOverlap > 2 || dy <= minH * 0.65;
+
+      if (isSameRow) {
+        sameRow.push({ el: cand, dx, dy });
+      } else {
+        fallback.push({ el: cand, score: dx + dy * 3.5 });
+      }
+    }
+
+    if (sameRow.length > 0) {
+      sameRow.sort((a, b) => a.dx - b.dx || a.dy - b.dy);
+      return sameRow[0].el;
+    }
+    if (fallback.length > 0) {
+      fallback.sort((a, b) => a.score - b.score);
+      return fallback[0].el;
+    }
+    return null;
+  }
+
+  // Vertical movement: strictly pick from the closest adjacent visual row
+  const directional: Array<{ el: HTMLElement; r: DOMRect; cCx: number; cCy: number; dy: number }> = [];
   for (const cand of candidates) {
     const r = cand.getBoundingClientRect();
     const cCx = r.left + r.width / 2;
     const cCy = r.top + r.height / 2;
+    const dy = direction === 'down' ? cCy - aCy : aCy - cCy;
+    if (dy <= 6) continue;
 
-    let primaryDist = 0;
-    let perpDist = 0;
-    let overlapsPerp = false;
+    // Require candidate to actually lie in the next row (not horizontally beside the active item)
+    const verticalOverlap =
+      Math.min(activeRect.bottom, r.bottom) - Math.max(activeRect.top, r.top);
+    if (verticalOverlap > Math.min(activeRect.height, r.height) * 0.65) continue;
 
-    if (direction === 'right') {
-      if (cCx <= aCx + 4) continue;
-      primaryDist = cCx - aCx;
-      perpDist = Math.abs(cCy - aCy);
-      overlapsPerp = !(r.bottom < activeRect.top || r.top > activeRect.bottom);
-    } else if (direction === 'left') {
-      if (cCx >= aCx - 4) continue;
-      primaryDist = aCx - cCx;
-      perpDist = Math.abs(cCy - aCy);
-      overlapsPerp = !(r.bottom < activeRect.top || r.top > activeRect.bottom);
-    } else if (direction === 'down') {
-      if (cCy <= aCy + 4) continue;
-      primaryDist = cCy - aCy;
-      perpDist = Math.abs(cCx - aCx);
-      overlapsPerp = !(r.right < activeRect.left || r.left > activeRect.right);
-    } else {
-      if (cCy >= aCy - 4) continue;
-      primaryDist = aCy - cCy;
-      perpDist = Math.abs(cCx - aCx);
-      overlapsPerp = !(r.right < activeRect.left || r.left > activeRect.right);
-    }
-
-    const perpWeight = overlapsPerp ? 1.2 : 2.8;
-    const score = primaryDist + perpDist * perpWeight;
-    if (score < bestScore) {
-      bestScore = score;
-      best = cand;
-    }
+    directional.push({ el: cand, r, cCx, cCy, dy });
   }
 
-  return best;
+  if (directional.length === 0) return null;
+
+  // Prefer the closest adjacent row first, avoiding skipping intermediate rows
+  directional.sort((a, b) => a.dy - b.dy);
+  const nearestDy = directional[0].dy;
+  const rowTolerance = Math.max(24, Math.min(54, activeRect.height * 0.85));
+  const adjacentRow = directional.filter((c) => c.dy - nearestDy <= rowTolerance);
+
+  adjacentRow.sort((a, b) => {
+    const aOverlap =
+      Math.min(activeRect.right, a.r.right) - Math.max(activeRect.left, a.r.left);
+    const bOverlap =
+      Math.min(activeRect.right, b.r.right) - Math.max(activeRect.left, b.r.left);
+    const aAligned = aOverlap > 4 ? 0 : 1;
+    const bAligned = bOverlap > 4 ? 0 : 1;
+    if (aAligned !== bAligned) return aAligned - bAligned;
+    const aDx = Math.abs(a.cCx - aCx);
+    const bDx = Math.abs(b.cCx - aCx);
+    return aDx - bDx || a.dy - b.dy;
+  });
+
+  return adjacentRow[0].el;
 }
 
 export interface SpatialNavOptions {
@@ -359,7 +396,8 @@ export function installSpatialNavigation(options: SpatialNavOptions): () => void
       return;
     }
 
-    if (e.key === 'Enter' || e.key === 'NumpadEnter' || e.key === ' ') {
+    const code = e.keyCode || e.which;
+    if (e.key === 'Enter' || e.key === 'NumpadEnter' || e.key === ' ' || code === 13 || code === 23) {
       const active = document.activeElement as HTMLElement | null;
       if (
         active &&

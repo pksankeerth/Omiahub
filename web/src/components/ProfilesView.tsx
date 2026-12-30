@@ -592,9 +592,10 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
         >
           <form
             onSubmit={handleSaveEditor}
-            className="omia-modal max-h-[90vh] w-full max-w-xl overflow-y-auto p-6 no-scrollbar"
+            className="omia-modal flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden"
           >
-            <div className="mb-4 flex items-center justify-between">
+            {/* Sticky Header */}
+            <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-[#090f1c]/95 px-6 py-4 backdrop-blur-md">
               <div className="flex items-center gap-3">
                 <span
                   style={{
@@ -619,21 +620,23 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
+              <SlantedPill
+                variant="secondary"
                 tabIndex={0}
                 data-focusable="true"
+                aria-label="Close profile editor"
                 onClick={() => {
                   setEditingProfile(null);
                   setIsAdding(false);
                 }}
-                className="rounded-full bg-white/10 p-1.5 text-slate-300 focus:ring-2 focus:ring-[#00E5FF]"
+                className="px-2.5 py-2"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </SlantedPill>
             </div>
 
-            <div className="flex flex-col gap-4">
+            {/* Scrollable Body with Visible Cyan Scrollbar */}
+            <div className="flex flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-6 py-4">
               <label className="text-xs font-semibold text-slate-300">
                 Profile Name
                 <input
@@ -685,10 +688,10 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                             setFormCustomUrl('');
                             setFormEmoji(av.url);
                           }}
-                          className={`group flex flex-col items-center gap-1 rounded-xl p-1.5 outline-none transition scroll-my-2 focus:ring-2 focus:ring-[#00E5FF] ${
+                          className={`group flex flex-col items-center gap-1 rounded-xl p-1.5 outline-none transition scroll-my-2 focus:ring-2 focus:ring-[#00D4FF] ${
                             active
-                              ? 'bg-cyan-400/25 ring-2 ring-[#00E5FF]'
-                              : 'bg-white/5 hover:bg-white/15'
+                              ? 'border border-[#00D4FF]/60 bg-[#00D4FF]/15'
+                              : 'border border-transparent bg-white/5 hover:bg-white/15'
                           }`}
                         >
                           <img
@@ -722,10 +725,10 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                             setFormCustomUrl('');
                             setFormEmoji(av.url);
                           }}
-                          className={`group flex flex-col items-center gap-1 rounded-xl p-1.5 outline-none transition scroll-my-2 focus:ring-2 focus:ring-[#00E5FF] ${
+                          className={`group flex flex-col items-center gap-1 rounded-xl p-1.5 outline-none transition scroll-my-2 focus:ring-2 focus:ring-[#00D4FF] ${
                             active
-                              ? 'bg-cyan-400/25 ring-2 ring-[#00E5FF]'
-                              : 'bg-white/5 hover:bg-white/15'
+                              ? 'border border-[#00D4FF]/60 bg-[#00D4FF]/15'
+                              : 'border border-transparent bg-white/5 hover:bg-white/15'
                           }`}
                         >
                           <img
@@ -758,10 +761,10 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                             setFormCustomUrl('');
                             setFormEmoji(em);
                           }}
-                          className={`flex h-11 w-full scroll-my-2 items-center justify-center rounded-xl text-2xl outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
+                          className={`flex h-11 w-full scroll-my-2 items-center justify-center rounded-xl text-2xl outline-none transition focus:ring-2 focus:ring-[#00D4FF] ${
                             active
-                              ? 'scale-105 bg-cyan-400/30 ring-2 ring-cyan-400'
-                              : 'bg-white/10 hover:bg-white/20'
+                              ? 'scale-105 border border-[#00D4FF]/60 bg-[#00D4FF]/15'
+                              : 'border border-transparent bg-white/10 hover:bg-white/20'
                           }`}
                         >
                           {em}
@@ -855,9 +858,9 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                         setFormMaxRating(opt.id);
                         setFormKids(opt.id === 'kids');
                       }}
-                      className={`rounded-xl border px-3 py-2 text-xs font-bold outline-none transition focus:ring-2 focus:ring-[#00E5FF] ${
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold outline-none transition focus:ring-2 focus:ring-[#00D4FF] ${
                         formMaxRating === opt.id
-                          ? 'border-[#00E5FF] bg-[#00E5FF]/20 text-[#00E5FF]'
+                          ? 'border-[#00D4FF]/55 bg-[#00D4FF]/15 text-[#38E8FF]'
                           : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                       }`}
                     >
@@ -920,49 +923,50 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                   })}
                 </div>
               </div>
+            </div>
 
-              <div className="mt-2 flex items-center justify-between">
-                {editingProfile && profiles.length > 1 && editingProfile.id !== 'default' ? (
-                  <SlantedPill
-                    variant="danger"
-                    tabIndex={0}
-                    data-focusable="true"
-                    onClick={() => {
-                      onUpdateProfiles(profiles.filter((p) => p.id !== editingProfile.id));
-                      setEditingProfile(null);
-                    }}
-                    className="px-3.5 py-2 text-xs"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>Delete</span>
-                  </SlantedPill>
-                ) : (
-                  <span />
-                )}
+            {/* Sticky Footer */}
+            <div className="flex shrink-0 items-center justify-between border-t border-white/10 bg-[#090f1c]/95 px-6 py-3.5 backdrop-blur-md">
+              {editingProfile && profiles.length > 1 && editingProfile.id !== 'default' ? (
+                <SlantedPill
+                  variant="danger"
+                  tabIndex={0}
+                  data-focusable="true"
+                  onClick={() => {
+                    onUpdateProfiles(profiles.filter((p) => p.id !== editingProfile.id));
+                    setEditingProfile(null);
+                  }}
+                  className="px-3.5 py-2 text-xs"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete</span>
+                </SlantedPill>
+              ) : (
+                <span />
+              )}
 
-                <div className="flex gap-2">
-                  <SlantedPill
-                    variant="secondary"
-                    tabIndex={0}
-                    data-focusable="true"
-                    onClick={() => {
-                      setEditingProfile(null);
-                      setIsAdding(false);
-                    }}
-                    className="px-4 py-2 text-xs"
-                  >
-                    <span>Cancel</span>
-                  </SlantedPill>
-                  <SlantedPill
-                    type="submit"
-                    variant="primary"
-                    tabIndex={0}
-                    data-focusable="true"
-                    className="px-5 py-2 text-xs"
-                  >
-                    <span>Save Profile</span>
-                  </SlantedPill>
-                </div>
+              <div className="flex gap-2.5">
+                <SlantedPill
+                  variant="secondary"
+                  tabIndex={0}
+                  data-focusable="true"
+                  onClick={() => {
+                    setEditingProfile(null);
+                    setIsAdding(false);
+                  }}
+                  className="px-4 py-2 text-xs"
+                >
+                  <span>Cancel</span>
+                </SlantedPill>
+                <SlantedPill
+                  type="submit"
+                  variant="primary"
+                  tabIndex={0}
+                  data-focusable="true"
+                  className="px-5 py-2 text-xs"
+                >
+                  <span>Save</span>
+                </SlantedPill>
               </div>
             </div>
           </form>

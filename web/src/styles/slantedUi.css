@@ -110,15 +110,36 @@
 
 .omia-pill-active,
 .omia-pill[data-active="true"] {
-  border-color: var(--omia-cyan-light);
-  background: var(--omia-cyan);
-  color: var(--omia-ink) !important;
-  font-weight: 800;
-  box-shadow: 0 0 14px rgba(0, 212, 255, 0.32);
+  border-color: rgba(0, 212, 255, 0.58);
+  background: rgba(0, 212, 255, 0.14);
+  color: #38e8ff !important;
+  font-weight: 700;
+  box-shadow: none;
 }
 
 .omia-pill-active svg,
 .omia-pill[data-active="true"] svg {
+  color: #38e8ff !important;
+}
+
+.omia-pill-active:focus-visible,
+.omia-pill-active:focus,
+.omia-pill[data-active="true"]:focus-visible,
+.omia-pill[data-active="true"]:focus {
+  border-color: #ffffff;
+  background: var(--omia-cyan);
+  color: var(--omia-ink) !important;
+  font-weight: 800;
+  box-shadow:
+    0 0 0 2.5px var(--omia-bg-gap),
+    0 0 0 4.5px var(--omia-cyan),
+    0 0 18px rgba(0, 212, 255, 0.55);
+}
+
+.omia-pill-active:focus-visible svg,
+.omia-pill-active:focus svg,
+.omia-pill[data-active="true"]:focus-visible svg,
+.omia-pill[data-active="true"]:focus svg {
   color: var(--omia-ink) !important;
 }
 
@@ -127,7 +148,7 @@
   background: var(--omia-cyan);
   color: var(--omia-ink) !important;
   font-weight: 800;
-  box-shadow: 0 6px 18px rgba(0, 212, 255, 0.24);
+  box-shadow: 0 4px 12px rgba(0, 212, 255, 0.18);
 }
 
 .omia-pill-primary svg {

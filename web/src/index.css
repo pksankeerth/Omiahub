@@ -13,12 +13,42 @@
     font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     overflow: hidden;
   }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 212, 255, 0.55) rgba(255, 255, 255, 0.08);
+  }
+
+  *::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: rgba(0, 212, 255, 0.55);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(56, 232, 255, 0.85);
+  }
 }
 
-.no-scrollbar::-webkit-scrollbar {
+.overflow-y-auto,
+.overflow-auto {
+  overscroll-behavior: contain;
+}
+
+/* Keep horizontal poster carousels clean while keeping all vertical/modal scrollbars clearly visible */
+.no-scrollbar.overflow-x-auto:not(.overflow-y-auto)::-webkit-scrollbar {
   display: none;
 }
-.no-scrollbar {
+.no-scrollbar.overflow-x-auto:not(.overflow-y-auto) {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
