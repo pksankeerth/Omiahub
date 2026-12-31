@@ -20,6 +20,7 @@ import { fetchRichMediaDetails, RichMediaDetails } from '../services/discoverFil
 import { PosterCard } from './PosterCard';
 import { SlantedPill, SlantedToggle } from './SlantedUi';
 import { loadUiPrefs, resolveSmartBestCandidate } from '../services/sourcesRegistry';
+import { computeMultiSourceRatings } from '../services/omAiService';
 
 interface DetailsModalProps {
   item: MediaItem;
@@ -621,7 +622,16 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                   {item.isSeries ? 'Series' : 'Movie'}
                 </span>
                 <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
-                  ★ {item.rating.toFixed(1)}
+                  IMDb {computeMultiSourceRatings(item).imdb}
+                </span>
+                <span className="rounded-full bg-rose-400/20 px-2.5 py-0.5 text-[10px] font-extrabold text-rose-300">
+                  RT {computeMultiSourceRatings(item).rt}
+                </span>
+                <span className="rounded-full bg-emerald-400/20 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                  MC {computeMultiSourceRatings(item).metacritic}
+                </span>
+                <span className="rounded-full bg-cyan-400/20 px-2.5 py-0.5 text-[10px] font-extrabold text-cyan-300">
+                  TMDB {computeMultiSourceRatings(item).tmdb}
                 </span>
               </div>
 

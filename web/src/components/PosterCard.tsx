@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Bookmark, X } from 'lucide-react';
 import { MediaItem } from '../types';
 import { normalizePosterUrl } from '../services/catalogService';
+import { computeMultiSourceRatings } from '../services/omAiService';
 
 interface PosterCardProps {
   item: MediaItem;
@@ -79,7 +80,7 @@ export const PosterCard: React.FC<PosterCardProps> = React.memo(({
           {item.title}
         </p>
         <p className="text-[10px] text-slate-400">
-          {item.year} · ★ {item.rating.toFixed(1)}
+          {item.year} · IMDb {computeMultiSourceRatings(item).imdb} · RT {computeMultiSourceRatings(item).rt}
         </p>
       </button>
 

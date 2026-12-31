@@ -21,6 +21,7 @@ import {
   sortProfilesFloxStyle,
   verifyProfilePin,
 } from '../services/profileService';
+import { resetOmAiTasteProfile } from '../services/omAiService';
 import {
   AVATAR_COLORS,
   AVATAR_EMOJIS,
@@ -72,6 +73,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   const [formMaxRating, setFormMaxRating] = useState<ContentRatingLevel>('pg13');
   const [formBlockedGenres, setFormBlockedGenres] = useState<string[]>([]);
   const [pendingEditAfterPin, setPendingEditAfterPin] = useState<FloxProfile | null>(null);
+  const [omAiResetNotice, setOmAiResetNotice] = useState<string | null>(null);
 
   const sorted = sortProfilesFloxStyle(profiles);
   const greeting = useMemo(() => getTimeOfDayGreeting(), []);
@@ -408,7 +410,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           className="px-3.5 py-1 text-[11px]"
         >
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-          <span>OmiaHub v0.5.55 (Build 60) · Release Notes</span>
+          <span>OmiaHub v0.5.58 (Build 63) · Release Notes</span>
         </SlantedPill>
       </footer>
 
@@ -423,10 +425,10 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               <div className="flex items-center gap-2.5">
                 <span className="omia-badge-slanted px-2.5 py-0.5 text-[10px]">
                   <Sparkles className="h-3 w-3" />
-                  <span>v0.5.55</span>
+                  <span>v0.5.58</span>
                 </span>
                 <h2 className="text-base font-extrabold text-white">
-                  Build 60 · Release Notes
+                  Build 63 · Release Notes
                 </h2>
               </div>
               <SlantedPill
@@ -861,6 +863,36 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                   })}
                 </div>
               </div>
+
+              {editingProfile && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#00D4FF]/25 bg-[#00D4FF]/5 px-4 py-3">
+                  <div>
+                    <p className="text-xs font-extrabold text-white">OM AI Taste Profile</p>
+                    <p className="text-[11px] text-slate-400">
+                      Clear learned genre, era, and audio preferences for {editingProfile.name}.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {omAiResetNotice && (
+                      <span className="text-[11px] font-bold text-emerald-300">{omAiResetNotice}</span>
+                    )}
+                    <SlantedPill
+                      variant="secondary"
+                      tabIndex={0}
+                      data-focusable="true"
+                      onClick={() => {
+                        resetOmAiTasteProfile(editingProfile.id);
+                        setOmAiResetNotice('Pattern reset!');
+                        window.setTimeout(() => setOmAiResetNotice(null), 2500);
+                      }}
+                      className="px-3.5 py-1.5 text-xs"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>Reset My OM AI Pattern</span>
+                    </SlantedPill>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Sticky Footer */}

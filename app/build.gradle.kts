@@ -16,8 +16,8 @@ android {
         applicationId = "com.fluxhub.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 62
-        versionName = "0.5.57"
+        versionCode = 63
+        versionName = "0.5.58"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

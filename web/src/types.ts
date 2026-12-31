@@ -1,6 +1,9 @@
 export type NavSection =
   | 'search'
   | 'home'
+  | 'movies'
+  | 'series'
+  | 'anime'
   | 'providers'
   | 'iptv_vod'
   | 'my_media'
@@ -8,6 +11,25 @@ export type NavSection =
   | 'watchlist'
   | 'media_hub'
   | 'settings';
+
+export type OmAiScreenContext = 'HOME' | 'MOVIES' | 'SERIES' | 'ANIME' | 'PROVIDERS';
+
+export interface MultiSourceRatings {
+  imdb?: string;
+  rt?: string;
+  metacritic?: string;
+  tmdb?: string;
+}
+
+export interface OmAiTasteProfile {
+  profileId: string;
+  genreWeights: Record<string, number>;
+  eraWeights: Record<string, number>;
+  audioLangCounts: Record<string, number>;
+  minRatingHabit: number;
+  recentQueries: string[];
+  updatedAt: number;
+}
 
 export type ProviderCatalogMode =
   | 'merged'
@@ -42,6 +64,7 @@ export interface MediaItem {
   isAdult?: boolean;
   genres: string[];
   rating: number;
+  ratings?: MultiSourceRatings;
   votes: number;
   runtimeMinutes: number;
   synopsis: string;

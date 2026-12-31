@@ -1,14 +1,20 @@
 package com.fluxhub.app.ui
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -28,7 +34,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import com.fluxhub.app.BuildConfig
+import com.fluxhub.app.setup.LanBubbleSyncServer
+import org.json.JSONObject
+import java.util.Locale
 
 private const val LIVE_WEB_URL = "https://fluxhub-tv.web.app"
 private const val OFFLINE_ORIGIN = "https://fluxhub.local"
@@ -39,7 +50,11 @@ private class FluxHubJsBridge(
     private val onDownloadAndInstallUpdate: (String) -> Unit,
     private val onPlayNative: (String, String, String, String) -> Unit,
     private val onShowSoftKeyboard: () -> Unit,
-    private val onHideSoftKeyboard: () -> Unit
+    private val onHideSoftKeyboard: () -> Unit,
+    private val onStartVoice: () -> Unit,
+    private val onStopVoice: () -> Unit,
+    private val onLanSyncReceived: (String) -> Unit,
+    private val onBackupUploaded: (String) -> Unit
 ) {
     @JavascriptInterface
     fun showSoftKeyboard() {
@@ -109,6 +124,70 @@ private class FluxHubJsBridge(
     fun getInstalledBuild(): Int {
         return BuildConfig.VERSION_CODE
     }
+
+    @JavascriptInterface
+    fun startVoiceRecognition() {
+        onStartVoice()
+    }
+
+    @JavascriptInterface
+    fun stopVoiceRecognition() {
+        onStopVoice()
+    }
+
+    @JavascriptInterface
+    fun startLanBubble(deviceName: String, payloadJson: String, enableDiscovery: Boolean): String {
+        return LanBubbleSyncServer.start(
+            name = deviceName,
+            initialPayloadJson = payloadJson,
+            enableDiscovery = enableDiscovery,
+            onSyncReceived = onLanSyncReceived,
+            onBackupReceived = onBackupUploaded
+        ).fold(
+            onSuccess = { it.toString() },
+            onFailure = { JSONObject().put("error", it.message ?: "Failed to start LAN Bubble").toString() }
+        )
+    }
+
+    @JavascriptInterface
+    fun stopLanBubble() {
+        LanBubbleSyncServer.stop()
+    }
+
+    @JavascriptInterface
+    fun getLanBubbleStatus(): String {
+        return LanBubbleSyncServer.buildStatusJson().toString()
+    }
+
+    @JavascriptInterface
+    fun discoverLanPeers(): String {
+        return LanBubbleSyncServer.discoverPeers()
+    }
+
+    @JavascriptInterface
+    fun pushLanBubble(hostPort: String, code: String, payloadJson: String): String {
+        return LanBubbleSyncServer.pushToHost(hostPort, code, payloadJson).fold(
+            onSuccess = { JSONObject().put("ok", true).put("response", it).toString() },
+            onFailure = { JSONObject().put("ok", false).put("error", it.message ?: "Push failed").toString() }
+        )
+    }
+
+    @JavascriptInterface
+    fun startBackupQrServer(backupJson: String): String {
+        return LanBubbleSyncServer.startBackupQr(
+            backupJson = backupJson,
+            onBackupReceived = onBackupUploaded
+        ).fold(
+            onSuccess = { it.toString() },
+            onFailure = { JSONObject().put("error", it.message ?: "Failed to start Backup QR").toString() }
+        )
+    }
+
+    @JavascriptInterface
+    fun stopBackupQrServer() {
+        LanBubbleSyncServer.stop()
+    }
+
     fun isMeteredOrSlowConnection(): Boolean {
         return try {
             val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -174,6 +253,134 @@ fun FluxHubWebShell(
 ) {
     val context = LocalContext.current
     val webViewHolder = remember { arrayOfNulls<WebView>(1) }
+    val speechHolder = remember { arrayOfNulls<SpeechRecognizer>(1) }
+
+    val startVoice = remember(context) {
+        {
+            webViewHolder[0]?.post {
+                val hasMic = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!hasMic) {
+                    (context as? Activity)?.let { act ->
+                        ActivityCompat.requestPermissions(
+                            act,
+                            arrayOf(Manifest.permission.RECORD_AUDIO),
+                            9042
+                        )
+                    }
+                    webViewHolder[0]?.evaluateJavascript(
+                        "window.__omAiVoiceError && window.__omAiVoiceError('Microphone permission requested. Please grant it and tap Voice again.');",
+                        null
+                    )
+                    return@post
+                }
+                if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+                    webViewHolder[0]?.evaluateJavascript(
+                        "window.__omAiVoiceError && window.__omAiVoiceError('Speech recognition is unavailable on this device.');",
+                        null
+                    )
+                    return@post
+                }
+                runCatching { speechHolder[0]?.destroy() }
+                val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+                speechHolder[0] = recognizer
+                recognizer.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        webViewHolder[0]?.evaluateJavascript(
+                            "window.__omAiVoiceState && window.__omAiVoiceState('listening');",
+                            null
+                        )
+                    }
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {
+                        webViewHolder[0]?.evaluateJavascript(
+                            "window.__omAiVoiceState && window.__omAiVoiceState('processing');",
+                            null
+                        )
+                    }
+                    override fun onError(error: Int) {
+                        val msg = when (error) {
+                            SpeechRecognizer.ERROR_NO_MATCH -> "Didn't catch that. Try speaking again."
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected."
+                            else -> "Voice input error ($error)."
+                        }
+                        val quoted = JSONObject.quote(msg)
+                        webViewHolder[0]?.evaluateJavascript(
+                            "window.__omAiVoiceError && window.__omAiVoiceError($quoted);",
+                            null
+                        )
+                    }
+                    override fun onResults(results: Bundle?) {
+                        val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        val transcript = matches?.firstOrNull()?.trim().orEmpty()
+                        if (transcript.isNotEmpty()) {
+                            val quoted = JSONObject.quote(transcript)
+                            webViewHolder[0]?.evaluateJavascript(
+                                "window.__omAiVoiceResult && window.__omAiVoiceResult($quoted);",
+                                null
+                            )
+                        } else {
+                            webViewHolder[0]?.evaluateJavascript(
+                                "window.__omAiVoiceError && window.__omAiVoiceError('No speech recognized.');",
+                                null
+                            )
+                        }
+                    }
+                    override fun onPartialResults(partialResults: Bundle?) {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                    )
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                }
+                recognizer.startListening(intent)
+            }
+            Unit
+        }
+    }
+
+    val stopVoice = remember {
+        {
+            webViewHolder[0]?.post {
+                runCatching { speechHolder[0]?.stopListening() }
+            }
+            Unit
+        }
+    }
+
+    val onLanSyncReceived = remember {
+        { json: String ->
+            webViewHolder[0]?.post {
+                val quoted = JSONObject.quote(json)
+                webViewHolder[0]?.evaluateJavascript(
+                    "window.__omiahubLanSyncReceived && window.__omiahubLanSyncReceived($quoted);",
+                    null
+                )
+            }
+            Unit
+        }
+    }
+
+    val onBackupUploaded = remember {
+        { json: String ->
+            webViewHolder[0]?.post {
+                val quoted = JSONObject.quote(json)
+                webViewHolder[0]?.evaluateJavascript(
+                    "window.__omiahubBackupUploaded && window.__omiahubBackupUploaded($quoted);",
+                    null
+                )
+            }
+            Unit
+        }
+    }
 
     val triggerSoftKeyboard = remember(context) {
         {
@@ -200,14 +407,29 @@ fun FluxHubWebShell(
         }
     }
 
-    val bridge = remember(context, onCheckUpdates, onDownloadAndInstallUpdate, onPlayNative, triggerSoftKeyboard, hideSoftKeyboard) {
+    val bridge = remember(
+        context,
+        onCheckUpdates,
+        onDownloadAndInstallUpdate,
+        onPlayNative,
+        triggerSoftKeyboard,
+        hideSoftKeyboard,
+        startVoice,
+        stopVoice,
+        onLanSyncReceived,
+        onBackupUploaded
+    ) {
         FluxHubJsBridge(
             appContext = context.applicationContext,
             onCheckUpdates = onCheckUpdates,
             onDownloadAndInstallUpdate = onDownloadAndInstallUpdate,
             onPlayNative = onPlayNative,
             onShowSoftKeyboard = triggerSoftKeyboard,
-            onHideSoftKeyboard = hideSoftKeyboard
+            onHideSoftKeyboard = hideSoftKeyboard,
+            onStartVoice = startVoice,
+            onStopVoice = stopVoice,
+            onLanSyncReceived = onLanSyncReceived,
+            onBackupUploaded = onBackupUploaded
         )
     }
 

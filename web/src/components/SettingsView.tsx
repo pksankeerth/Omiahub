@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { DownloaderCard } from './DownloaderCard';
+import { DevicesBackupPane } from './DevicesBackupPane';
 import { BuiltInSourcesManager } from './BuiltInSourcesManager';
 import { ExternalSourcesManager } from './ExternalSourcesManager';
 import { CurvedPanel, SlantedPill, SlantedToggle } from './SlantedUi';
@@ -22,6 +23,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  HardDrive,
   Info,
   KeyRound,
   Layers,
@@ -80,6 +82,7 @@ export type SettingsTab =
   | 'appearance'
   | 'playback'
   | 'sources'
+  | 'devices_backup'
   | 'about';
 
 interface SettingsViewProps {
@@ -572,6 +575,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ['appearance', 'Appearance', Palette],
             ['playback', 'Playback', PlayCircle],
             ['sources', 'Sources', Layers],
+            ['devices_backup', 'Devices & Backup', HardDrive],
             ['about', 'About', Info],
           ] as const
         ).map(([id, label, Icon]) => {
@@ -1706,6 +1710,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
 
+        {tab === 'devices_backup' && (
+          <DevicesBackupPane
+            profiles={profiles}
+            activeProfileId={activeProfileId}
+            servers={servers}
+            iptvConfig={iptvConfig}
+            stremioAddons={stremioAddons}
+            debridConfigs={debridConfigs}
+            smtpConfig={smtpConfig}
+            onApplyImportedConfig={onApplyImportedConfig}
+            onNotify={onNotify}
+          />
+        )}
+
         {tab === 'about' && (
           <div className="flex flex-col gap-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1713,10 +1731,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex items-center gap-2.5">
                   <h2 className="text-xl font-extrabold text-white">OmiaHub Web</h2>
                   <span className="omia-badge-slanted px-2.5 py-0.5 text-[10px]">
-                    <span>v0.5.56 · Build 61</span>
+                    <span>v0.5.58 · Build 63</span>
                   </span>
                 </div>
-                <p className="text-xs text-slate-300">Version 0.3.31 (Aligned with OmiaHub Fire TV v0.5.56 · Build 61)</p>
+                <p className="text-xs text-slate-300">Version 0.3.33 (Aligned with OmiaHub Fire TV v0.5.58 · Build 63)</p>
                 <p className="text-xs text-slate-400">
                   React + TypeScript + Vite + Tailwind CSS + hls.js · 100% Ad-Free
                 </p>

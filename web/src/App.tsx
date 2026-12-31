@@ -44,16 +44,24 @@ import {
   filterIptvForProfile,
   filterMediaForProfile,
   getActiveProfileId,
+  isRestrictedMode,
   loadProfiles,
   saveProfiles,
   setActiveProfileId,
 } from './services/profileService';
-import { fetchEmbyJellyfinHubData } from './services/streamResolver';
+import {
+  fetchEmbyJellyfinHubData,
+  resolveStreamsForMedia,
+  selectDirectPlayBundle,
+} from './services/streamResolver';
 import {
   loadAllServerCatalogsFromDb,
   loadIptvCatalogFromDb,
 } from './services/indexedCatalogDb';
 import { LeftNavRail } from './components/LeftNavRail';
+import { GlobalTopBar, resolveScreenContext } from './components/GlobalTopBar';
+import { OmAiOverlay } from './components/OmAiOverlay';
+import { CategoryCatalogView } from './components/CategoryCatalogView';
 import { HomeView } from './components/HomeView';
 import { DiscoverView } from './components/DiscoverView';
 import { SearchView } from './components/SearchView';
@@ -73,11 +81,12 @@ import {
   saveProfileProviderPrefs,
 } from './services/providerPrefsService';
 import { loadUiPrefs } from './services/sourcesRegistry';
+import { recordOmAiSignal } from './services/omAiService';
 import { installSpatialNavigation } from './utils/spatialNav';
 
-const APP_VERSION = '0.3.31';
-const ALIGNED_APP_VERSION = '0.5.56';
-const ALIGNED_BUILD_NUMBER = 61;
+const APP_VERSION = '0.3.33';
+const ALIGNED_APP_VERSION = '0.5.58';
+const ALIGNED_BUILD_NUMBER = 63;
 const RESUME_PROFILE_KEY = 'fluxhub_resume_profile_v1';
 
 interface ResumeProfilePayload {
@@ -153,6 +162,9 @@ export function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
+  const [omAiOpen, setOmAiOpen] = useState(false);
+  const [omAiAudioOverride, setOmAiAudioOverride] = useState<string | undefined>(undefined);
+  const omAiPrevFocusRef = useRef<HTMLElement | null>(null);
   const [activePlayback, setActivePlayback] = useState<{
     title: string;
     candidate: StreamCandidate;
@@ -547,6 +559,16 @@ export function App() {
 
   const movies = useMemo(() => safeCatalog.filter((i) => !i.isSeries), [safeCatalog]);
   const series = useMemo(() => safeCatalog.filter((i) => i.isSeries), [safeCatalog]);
+  const animeItems = useMemo(
+    () =>
+      safeCatalog.filter(
+        (i) =>
+          i.genres.some((g) => /anim/i.test(g)) ||
+          i.languageCode === 'ja' ||
+          /anime/i.test(i.sourceName)
+      ),
+    [safeCatalog]
+  );
   const watchlistItems = useMemo(
     () => crossSourceCatalog.filter((i) => activeProfile.watchlistIds.includes(i.id)),
     [crossSourceCatalog, activeProfile.watchlistIds]
@@ -736,7 +758,27 @@ export function App() {
         onExitRailRight={() => firstPosterRef.current?.focus()}
       />
 
-      <main data-main-content="true" className="flex-1 overflow-hidden">
+      <main data-main-content="true" className="flex flex-1 flex-col overflow-hidden">
+        {activeSection !== 'settings' && (
+          <GlobalTopBar
+            activeSection={activeSection}
+            activeProfile={activeProfile}
+            onSelectSection={(sec) => {
+              setActiveSection(sec);
+              setRailExpanded(false);
+            }}
+            onOpenOmAi={() => {
+              omAiPrevFocusRef.current = document.activeElement as HTMLElement | null;
+              setOmAiOpen(true);
+            }}
+            onSwitchProfile={() => {
+              setRailExpanded(false);
+              setShowProfileSwitcher(true);
+            }}
+          />
+        )}
+
+        <div className="min-h-0 flex-1 overflow-hidden">
         {activeSection === 'search' && (
           <SearchView
             catalog={crossSourceCatalog}
@@ -761,6 +803,39 @@ export function App() {
             onToggleWatchlist={handleToggleWatchlist}
             onRemoveContinueWatching={handleRemoveContinueWatching}
             onClearContinueWatching={handleClearContinueWatching}
+            onSelectMedia={setSelectedMedia}
+          />
+        )}
+
+        {activeSection === 'movies' && (
+          <CategoryCatalogView
+            title="Movies"
+            items={movies}
+            watchlistIds={activeProfile.watchlistIds}
+            firstPosterRef={firstPosterRef}
+            onToggleWatchlist={handleToggleWatchlist}
+            onSelectMedia={setSelectedMedia}
+          />
+        )}
+
+        {activeSection === 'series' && (
+          <CategoryCatalogView
+            title="Series"
+            items={series}
+            watchlistIds={activeProfile.watchlistIds}
+            firstPosterRef={firstPosterRef}
+            onToggleWatchlist={handleToggleWatchlist}
+            onSelectMedia={setSelectedMedia}
+          />
+        )}
+
+        {activeSection === 'anime' && (
+          <CategoryCatalogView
+            title="Anime"
+            items={animeItems}
+            watchlistIds={activeProfile.watchlistIds}
+            firstPosterRef={firstPosterRef}
+            onToggleWatchlist={handleToggleWatchlist}
             onSelectMedia={setSelectedMedia}
           />
         )}
@@ -918,9 +993,63 @@ export function App() {
             }}
           />
         )}
+        </div>
       </main>
 
       <StatusToast message={toastMessage} />
+
+      {omAiOpen && (
+        <OmAiOverlay
+          screenContext={resolveScreenContext(activeSection)}
+          activeProfile={activeProfile}
+          allowAdult={!isRestrictedMode(activeProfile, pinUnlocked)}
+          localCatalog={crossSourceCatalog}
+          onSelectMedia={(item, preferredLang) => {
+            setOmAiOpen(false);
+            setOmAiAudioOverride(preferredLang);
+            setSelectedMedia(item);
+          }}
+          onSurprisePlay={async (item, preferredLang) => {
+            setOmAiOpen(false);
+            setToastMessage(`Resolving 3-Layer Direct Play for ${item.title}...`);
+            try {
+              const candidates = await resolveStreamsForMedia(
+                item,
+                servers,
+                iptvConfig,
+                stremioAddons,
+                debridConfigs
+              );
+              const bundle = selectDirectPlayBundle(
+                candidates,
+                loadUiPrefs().smartPlayBestMode
+              );
+              const chosen = bundle.primary || candidates[0];
+              if (!chosen) {
+                setOmAiAudioOverride(preferredLang);
+                setSelectedMedia(item);
+                setToastMessage('Opened Details — pick a stream to play.');
+                return;
+              }
+              handleRecordContinueWatching(item);
+              launchPlayer(item.title, chosen, bundle.allCandidates, {
+                imdbId: item.imdbId,
+                tmdbId: item.tmdbId,
+                isSeries: item.isSeries,
+                stremioAddons,
+                preferredAudioLanguage: preferredLang || activeProfile.preferredAudioLanguage,
+              });
+            } catch {
+              setOmAiAudioOverride(preferredLang);
+              setSelectedMedia(item);
+            }
+          }}
+          onClose={() => {
+            setOmAiOpen(false);
+            window.setTimeout(() => omAiPrevFocusRef.current?.focus(), 30);
+          }}
+        />
+      )}
 
       {selectedMedia && (
         <DetailsModal
@@ -930,8 +1059,10 @@ export function App() {
           iptvConfig={iptvConfig}
           stremioAddons={stremioAddons}
           catalog={crossSourceCatalog}
-          preferredAudioLanguage={activeProfile.preferredAudioLanguage}
+          preferredAudioLanguage={omAiAudioOverride || activeProfile.preferredAudioLanguage}
           onSelectPreferredAudioLanguage={(lang) => {
+            setOmAiAudioOverride(undefined);
+            recordOmAiSignal(activeProfile.id, { audioLanguage: lang });
             const nextProfiles = profiles.map((p) =>
               p.id === activeProfile.id
                 ? { ...p, preferredAudioLanguage: lang, updatedAt: Date.now() }
@@ -943,6 +1074,12 @@ export function App() {
           onToggleMyList={handleToggleWatchlist}
           onSelectSimilar={(nextItem) => setSelectedMedia(nextItem)}
           onPlay={(candidate, queue, preferredAudioLanguage) => {
+            recordOmAiSignal(activeProfile.id, {
+              genres: selectedMedia.genres,
+              year: selectedMedia.year,
+              audioLanguage: preferredAudioLanguage,
+              rating: selectedMedia.rating,
+            });
             handleRecordContinueWatching(selectedMedia);
             const title = selectedMedia.title;
             const ctx: PlayerMediaContext = {
@@ -953,9 +1090,13 @@ export function App() {
               preferredAudioLanguage,
             };
             setSelectedMedia(null);
+            setOmAiAudioOverride(undefined);
             launchPlayer(title, candidate, queue, ctx);
           }}
-          onClose={() => setSelectedMedia(null)}
+          onClose={() => {
+            setSelectedMedia(null);
+            setOmAiAudioOverride(undefined);
+          }}
         />
       )}
 
