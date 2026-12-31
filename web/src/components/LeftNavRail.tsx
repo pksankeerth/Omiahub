@@ -9,6 +9,7 @@ import {
   Radio,
   Search,
   Settings,
+  Tv,
 } from 'lucide-react';
 import { FloxProfile, NavSection } from '../types';
 import { ProfileAvatarVisual } from './profileAvatars';
@@ -23,6 +24,7 @@ interface NavEntry {
 const NAV_ITEMS: NavEntry[] = [
   { id: 'search', label: 'Search', renderIcon: (a) => <Search className={`h-4 w-4 ${a ? 'text-[#06121E]' : 'text-slate-300'}`} /> },
   { id: 'home', label: 'Home', renderIcon: (a) => <Home className={`h-4 w-4 ${a ? 'text-[#06121E]' : 'text-slate-300'}`} /> },
+  { id: 'providers', label: 'Providers', renderIcon: (a) => <Tv className={`h-4 w-4 ${a ? 'text-[#06121E]' : 'text-slate-300'}`} /> },
   { id: 'iptv_vod', label: 'IPTV VOD', renderIcon: (a) => <Radio className={`h-4 w-4 ${a ? 'text-[#06121E]' : 'text-slate-300'}`} /> },
   { id: 'my_media', label: 'My Media', renderIcon: (a) => <FolderHeart className={`h-4 w-4 ${a ? 'text-[#06121E]' : 'text-slate-300'}`} /> },
   { id: 'discover', label: 'Discover', renderIcon: (a) => <Compass className={`h-4 w-4 ${a ? 'text-[#06121E]' : 'text-slate-300'}`} /> },
@@ -154,7 +156,7 @@ export const LeftNavRail: React.FC<LeftNavRailProps> = ({
           )}
         </button>
         {expanded && (
-          <p className="mt-2 px-2 text-[10px] text-slate-500">OmiaHub Web v0.3.30</p>
+          <p className="mt-2 px-2 text-[10px] text-slate-500">OmiaHub Web v0.3.31</p>
         )}
       </div>
     </aside>

@@ -36,7 +36,8 @@ private const val OFFLINE_ORIGIN = "https://fluxhub.local"
 private class FluxHubJsBridge(
     private val appContext: Context,
     private val onCheckUpdates: () -> Unit,
-    private val onPlayNative: (String, String, String) -> Unit,
+    private val onDownloadAndInstallUpdate: (String) -> Unit,
+    private val onPlayNative: (String, String, String, String) -> Unit,
     private val onShowSoftKeyboard: () -> Unit,
     private val onHideSoftKeyboard: () -> Unit
 ) {
@@ -65,13 +66,23 @@ private class FluxHubJsBridge(
     }
 
     @JavascriptInterface
+    fun downloadAndInstallUpdate(apkUrl: String) {
+        onDownloadAndInstallUpdate(apkUrl)
+    }
+
+    @JavascriptInterface
     fun playNative(url: String, title: String) {
-        onPlayNative(url, title, "FluxHub Media3")
+        onPlayNative(url, title, "OmiaHub Media3", "")
     }
 
     @JavascriptInterface
     fun playNative(url: String, title: String, sourceLabel: String) {
-        onPlayNative(url, title, sourceLabel.ifBlank { "FluxHub Media3" })
+        onPlayNative(url, title, sourceLabel.ifBlank { "OmiaHub Media3" }, "")
+    }
+
+    @JavascriptInterface
+    fun playNative(url: String, title: String, sourceLabel: String, preferredAudioLanguage: String) {
+        onPlayNative(url, title, sourceLabel.ifBlank { "OmiaHub Media3" }, preferredAudioLanguage)
     }
 
     @JavascriptInterface
@@ -90,6 +101,14 @@ private class FluxHubJsBridge(
     }
 
     @JavascriptInterface
+    fun getInstalledVersion(): String {
+        return BuildConfig.VERSION_NAME
+    }
+
+    @JavascriptInterface
+    fun getInstalledBuild(): Int {
+        return BuildConfig.VERSION_CODE
+    }
     fun isMeteredOrSlowConnection(): Boolean {
         return try {
             val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -149,7 +168,8 @@ private class DpadWebView(
 fun FluxHubWebShell(
     modifier: Modifier = Modifier,
     onCheckUpdates: () -> Unit,
-    onPlayNative: (url: String, title: String, sourceLabel: String) -> Unit,
+    onDownloadAndInstallUpdate: (apkUrl: String) -> Unit,
+    onPlayNative: (url: String, title: String, sourceLabel: String, preferredAudioLanguage: String) -> Unit,
     onWebViewReady: (WebView) -> Unit
 ) {
     val context = LocalContext.current
@@ -180,10 +200,11 @@ fun FluxHubWebShell(
         }
     }
 
-    val bridge = remember(context, onCheckUpdates, onPlayNative, triggerSoftKeyboard, hideSoftKeyboard) {
+    val bridge = remember(context, onCheckUpdates, onDownloadAndInstallUpdate, onPlayNative, triggerSoftKeyboard, hideSoftKeyboard) {
         FluxHubJsBridge(
             appContext = context.applicationContext,
             onCheckUpdates = onCheckUpdates,
+            onDownloadAndInstallUpdate = onDownloadAndInstallUpdate,
             onPlayNative = onPlayNative,
             onShowSoftKeyboard = triggerSoftKeyboard,
             onHideSoftKeyboard = hideSoftKeyboard

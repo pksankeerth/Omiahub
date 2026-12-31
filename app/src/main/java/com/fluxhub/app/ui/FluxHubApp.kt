@@ -89,7 +89,8 @@ private data class ActivePlayback(
     val url: String,
     val sourceLabel: String,
     val headers: Map<String, String> = emptyMap(),
-    val failoverQueue: List<StreamCandidate> = emptyList()
+    val failoverQueue: List<StreamCandidate> = emptyList(),
+    val preferredAudioLanguage: String = ""
 )
 
 @Composable
@@ -101,15 +102,20 @@ fun FluxHubApp() {
     var webViewRef by remember { mutableStateOf<android.webkit.WebView?>(null) }
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
     var nativePlayback by remember { mutableStateOf<ActivePlayback?>(null) }
-
-    var availableUpdate by remember { mutableStateOf<AppReleaseInfo?>(null) }
-    var showUpdateDialog by remember { mutableStateOf(false) }
-    var dismissedUpdateKey by remember { mutableStateOf<String?>(null) }
     var isDownloadingUpdate by remember { mutableStateOf(false) }
-    var downloadProgress by remember { mutableFloatStateOf(0f) }
-    var updateError by remember { mutableStateOf<String?>(null) }
-    val updateNowFocusRequester = remember { FocusRequester() }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+
+    fun pushUpdateProgressToWeb(percent: Int, status: String, error: String = "") {
+        val wv = webViewRef ?: return
+        val statusEscaped = org.json.JSONObject.quote(status)
+        val errorEscaped = org.json.JSONObject.quote(error)
+        wv.post {
+            wv.evaluateJavascript(
+                "window.__omiahubUpdateProgress && window.__omiahubUpdateProgress($percent, $statusEscaped, $errorEscaped);",
+                null
+            )
+        }
+    }
 
     fun triggerUpdateCheck(showNoUpdateToast: Boolean, ignoreSessionDismiss: Boolean = false) {
         scope.launch {
@@ -117,10 +123,18 @@ fun FluxHubApp() {
             res.onSuccess { info ->
                 val key = "${info.latestVersion}#${info.latestBuild}"
                 if (info.isUpdateAvailable) {
-                    if (ignoreSessionDismiss || dismissedUpdateKey != key) {
-                        availableUpdate = info
-                        updateError = null
-                        showUpdateDialog = true
+                    val payload = org.json.JSONObject().apply {
+                        put("version", info.latestVersion)
+                        put("build", info.latestBuild)
+                        put("title", "Update Available · v${info.latestVersion}")
+                        put("apkUrl", info.apkDownloadUrl)
+                        put("notes", info.releaseNotes)
+                    }.toString()
+                    webViewRef?.post {
+                        webViewRef?.evaluateJavascript(
+                            "window.__omiahubOnUpdateAvailable && window.__omiahubOnUpdateAvailable($payload);",
+                            null
+                        )
                     }
                 } else if (showNoUpdateToast) {
                     Toast.makeText(
@@ -141,9 +155,29 @@ fun FluxHubApp() {
         }
     }
 
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(1500L)
-        triggerUpdateCheck(showNoUpdateToast = false)
+    fun handleDownloadAndInstallUpdate(apkUrl: String) {
+        if (isDownloadingUpdate) return
+        isDownloadingUpdate = true
+        pushUpdateProgressToWeb(5, "Downloading APK...")
+        scope.launch {
+            val res = updater.downloadApk(apkUrl) { p ->
+                val pct = (p * 100f).toInt().coerceIn(5, 99)
+                pushUpdateProgressToWeb(pct, "Downloading APK ($pct%)...")
+            }
+            isDownloadingUpdate = false
+            res.onSuccess { apkFile ->
+                pushUpdateProgressToWeb(100, "Verifying package & opening installer...")
+                val launched = updater.promptInstallApk(apkFile)
+                if (!launched) {
+                    pushUpdateProgressToWeb(
+                        100,
+                        "Allow 'Install unknown apps' in Settings, then tap Update Now again."
+                    )
+                }
+            }.onFailure { err ->
+                pushUpdateProgressToWeb(0, "", err.message ?: "APK download failed.")
+            }
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -159,10 +193,6 @@ fun FluxHubApp() {
     }
 
     BackHandler(enabled = true) {
-        if (showUpdateDialog) {
-            if (!isDownloadingUpdate) showUpdateDialog = false
-            return@BackHandler
-        }
         val wv = webViewRef
         if (wv == null) {
             (context as? Activity)?.finish()
@@ -196,12 +226,18 @@ fun FluxHubApp() {
                     triggerUpdateCheck(showNoUpdateToast = true, ignoreSessionDismiss = true)
                 }
             },
-            onPlayNative = { url, title, sourceLabel ->
+            onDownloadAndInstallUpdate = { apkUrl ->
+                scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                    handleDownloadAndInstallUpdate(apkUrl)
+                }
+            },
+            onPlayNative = { url, title, sourceLabel, preferredAudioLanguage ->
                 scope.launch(kotlinx.coroutines.Dispatchers.Main) {
                     nativePlayback = ActivePlayback(
                         title = title,
                         url = url,
-                        sourceLabel = sourceLabel
+                        sourceLabel = sourceLabel,
+                        preferredAudioLanguage = preferredAudioLanguage
                     )
                 }
             },
@@ -213,145 +249,12 @@ fun FluxHubApp() {
                 title = pb.title,
                 streamUrl = pb.url,
                 sourceLabel = pb.sourceLabel,
+                preferredAudioLanguage = pb.preferredAudioLanguage,
                 headers = pb.headers,
                 failoverQueue = pb.failoverQueue,
                 onClose = {
                     nativePlayback = null
                     webViewRef?.requestFocus()
-                }
-            )
-        }
-
-        if (showUpdateDialog && availableUpdate != null) {
-            val info = availableUpdate!!
-            val updateKey = "${info.latestVersion}#${info.latestBuild}"
-            LaunchedEffect(showUpdateDialog, updateKey) {
-                runCatching { updateNowFocusRequester.requestFocus() }
-            }
-            AlertDialog(
-                onDismissRequest = {
-                    if (!isDownloadingUpdate) {
-                        dismissedUpdateKey = updateKey
-                        showUpdateDialog = false
-                    }
-                },
-                containerColor = Color(0xFF0D1628),
-                titleContentColor = Color.White,
-                textContentColor = Color(0xFFCBD5E1),
-                shape = RoundedCornerShape(22.dp),
-                modifier = Modifier.border(
-                    width = 1.dp,
-                    color = Color(0x6600D4FF),
-                    shape = RoundedCornerShape(22.dp)
-                ),
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.SystemUpdate,
-                            contentDescription = null,
-                            tint = Color(0xFF00D4FF)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Update Available · v${info.latestVersion}",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 18.sp
-                        )
-                    }
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val targetLabel = if (info.latestBuild > 0) {
-                            "v${info.latestVersion} (Build ${info.latestBuild})"
-                        } else {
-                            "v${info.latestVersion}"
-                        }
-                        Text(
-                            text = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})  →  $targetLabel",
-                            color = Color(0xFF38E8FF),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = info.releaseNotes.ifBlank { "A newer OmiaHub release is ready to install." },
-                            fontSize = 13.sp,
-                            maxLines = 8,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (isDownloadingUpdate) {
-                            LinearProgressIndicator(
-                                progress = { downloadProgress },
-                                modifier = Modifier.fillMaxWidth(),
-                                color = Color(0xFF00D4FF)
-                            )
-                            Text(
-                                text = "Downloading fluxhub-release.apk (${(downloadProgress * 100).toInt()}%)...",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 11.sp
-                            )
-                        }
-                        if (!updateError.isNullOrBlank()) {
-                            Text(
-                                text = updateError!!,
-                                color = Color(0xFFFCA5A5),
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        enabled = !isDownloadingUpdate,
-                        modifier = Modifier.focusRequester(updateNowFocusRequester),
-                        onClick = {
-                            updateError = null
-                            isDownloadingUpdate = true
-                            downloadProgress = 0.05f
-                            scope.launch {
-                                val res = updater.downloadApk(info.apkDownloadUrl) { p ->
-                                    downloadProgress = p
-                                }
-                                isDownloadingUpdate = false
-                                res.onSuccess { apkFile ->
-                                    if (updater.promptInstallApk(apkFile)) {
-                                        showUpdateDialog = false
-                                    }
-                                }.onFailure { err ->
-                                    updater.downloadWithDownloadManager(
-                                        apkUrl = info.apkDownloadUrl,
-                                        onComplete = { file ->
-                                            if (updater.promptInstallApk(file)) {
-                                                showUpdateDialog = false
-                                            }
-                                        },
-                                        onError = { dmErr ->
-                                            updateError = err.message ?: dmErr
-                                        }
-                                    )
-                                }
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF00D4FF),
-                            contentColor = Color(0xFF06121E)
-                        )
-                    ) {
-                        Text(
-                            text = if (isDownloadingUpdate) "Downloading..." else "Update Now",
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        enabled = !isDownloadingUpdate,
-                        onClick = {
-                            dismissedUpdateKey = updateKey
-                            showUpdateDialog = false
-                        }
-                    ) {
-                        Text("Later", color = Color(0xFFCBD5E1), fontWeight = FontWeight.SemiBold)
-                    }
                 }
             )
         }

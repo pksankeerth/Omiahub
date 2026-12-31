@@ -15,6 +15,7 @@ export interface PlayerMediaContext {
   season?: number;
   episode?: number;
   stremioAddons?: StremioAddonConfig[];
+  preferredAudioLanguage?: string;
 }
 
 interface WebPlayerOverlayProps {
@@ -156,8 +157,25 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         video.muted = false;
         video.play().catch(() => undefined);
-        setAudioTracks(hls.audioTracks.map((t, i) => ({ id: i, name: t.name || t.lang || `Audio ${i + 1}` })));
+        const mappedAudio = hls.audioTracks.map((t, i) => ({
+          id: i,
+          name: t.name || t.lang || `Audio ${i + 1}`,
+        }));
+        setAudioTracks(mappedAudio);
         setSubtitleTracks(hls.subtitleTracks.map((t, i) => ({ id: i, name: t.name || t.lang || `Sub ${i + 1}` })));
+
+        const prefLang = (mediaContext?.preferredAudioLanguage || '').trim().toLowerCase();
+        if (prefLang && !prefLang.includes('original') && hls.audioTracks.length > 1) {
+          const token = prefLang.replace(/\s*dub\s*$/i, '').trim();
+          const matchIdx = hls.audioTracks.findIndex((t) => {
+            const hay = `${t.name || ''} ${t.lang || ''}`.toLowerCase();
+            return hay.includes(token) || (token.length >= 2 && hay.startsWith(token.slice(0, 2)));
+          });
+          if (matchIdx >= 0) {
+            hls.audioTrack = matchIdx;
+            setActiveAudio(matchIdx);
+          }
+        }
       });
       hls.on(Hls.Events.ERROR, (_ev, data) => {
         if (data.fatal) {

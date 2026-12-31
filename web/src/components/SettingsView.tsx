@@ -761,7 +761,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   tabIndex={0}
                   data-focusable="true"
                   onClick={() => {
-                    const order: FluxHubUiPrefs['defaultAudioLang'][] = ['English', 'Original', 'Hindi'];
+                    const order: FluxHubUiPrefs['defaultAudioLang'][] = [
+                      'Original Audio',
+                      'Hindi dub',
+                      'Kannada dub',
+                      'Telugu dub',
+                      'Tamil dub',
+                      'Malayalam dub',
+                      'English',
+                    ];
                     const nextLang = order[(order.indexOf(uiPrefs.defaultAudioLang) + 1) % order.length];
                     const next = { ...uiPrefs, defaultAudioLang: nextLang };
                     setUiPrefs(next);
@@ -770,6 +778,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="px-4 py-1.5 text-xs"
                 >
                   <span>{uiPrefs.defaultAudioLang} ▾</span>
+                </SlantedPill>
+              </CurvedPanel>
+
+              <CurvedPanel
+                tone="subtle"
+                className="flex items-center justify-between gap-4 p-4"
+              >
+                <div>
+                  <p className="text-sm font-bold text-white">Pre-Playback Audio Language Prompt</p>
+                  <p className="text-xs text-slate-400">
+                    Choose whether to open the Audio Language drawer before playback or auto-play your preferred language.
+                  </p>
+                </div>
+                <SlantedPill
+                  variant="secondary"
+                  tabIndex={0}
+                  data-focusable="true"
+                  onClick={() => {
+                    const nextMode: FluxHubUiPrefs['audioLanguagePromptMode'] =
+                      uiPrefs.audioLanguagePromptMode === 'auto_play_preferred'
+                        ? 'always_ask'
+                        : 'auto_play_preferred';
+                    const next = { ...uiPrefs, audioLanguagePromptMode: nextMode };
+                    setUiPrefs(next);
+                    saveUiPrefs(next);
+                  }}
+                  className="px-4 py-1.5 text-xs"
+                >
+                  <span>
+                    {uiPrefs.audioLanguagePromptMode === 'auto_play_preferred'
+                      ? 'Auto-play preferred language'
+                      : 'Always ask'}
+                  </span>
                 </SlantedPill>
               </CurvedPanel>
 
@@ -1669,10 +1710,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex items-center gap-2.5">
                   <h2 className="text-xl font-extrabold text-white">OmiaHub Web</h2>
                   <span className="omia-badge-slanted px-2.5 py-0.5 text-[10px]">
-                    <span>v0.5.55 · Build 60</span>
+                    <span>v0.5.56 · Build 61</span>
                   </span>
                 </div>
-                <p className="text-xs text-slate-300">Version 0.3.30 (Aligned with OmiaHub Fire TV v0.5.55 · Build 60)</p>
+                <p className="text-xs text-slate-300">Version 0.3.31 (Aligned with OmiaHub Fire TV v0.5.56 · Build 61)</p>
                 <p className="text-xs text-slate-400">
                   React + TypeScript + Vite + Tailwind CSS + hls.js · 100% Ad-Free
                 </p>

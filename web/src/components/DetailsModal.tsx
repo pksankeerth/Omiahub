@@ -27,10 +27,76 @@ interface DetailsModalProps {
   iptvConfig?: IptvConfig;
   stremioAddons?: StremioAddonConfig[];
   catalog?: MediaItem[];
+  preferredAudioLanguage?: string;
+  onSelectPreferredAudioLanguage?: (lang: string) => void;
   onToggleMyList: (item: MediaItem) => void;
   onSelectSimilar?: (item: MediaItem) => void;
-  onPlay: (candidate: StreamCandidate, queue: StreamCandidate[]) => void;
+  onPlay: (candidate: StreamCandidate, queue: StreamCandidate[], preferredAudioLanguage?: string) => void;
   onClose: () => void;
+}
+
+const STANDARD_AUDIO_LANGUAGES = [
+  'Original Audio',
+  'Hindi dub',
+  'Kannada dub',
+  'Telugu dub',
+  'Tamil dub',
+  'Malayalam dub',
+] as const;
+
+function matchesAudioLanguage(candidate: StreamCandidate, lang: string): boolean {
+  const norm = lang.toLowerCase().replace(/\s*dub\s*$/i, '').trim();
+  if (!norm || norm === 'original audio' || norm === 'original') return false;
+  const hay = `${candidate.title} ${candidate.editionLabel} ${candidate.audioFormat} ${candidate.sourceName}`.toLowerCase();
+  if (norm === 'hindi') return /\b(hindi|hin|hi)\b/.test(hay);
+  if (norm === 'kannada') return /\b(kannada|kan|kn)\b/.test(hay);
+  if (norm === 'telugu') return /\b(telugu|tel|te)\b/.test(hay);
+  if (norm === 'tamil') return /\b(tamil|tam|ta)\b/.test(hay);
+  if (norm === 'malayalam') return /\b(malayalam|mal|ml)\b/.test(hay);
+  if (norm === 'english') return /\b(english|eng|en)\b/.test(hay);
+  return hay.includes(norm);
+}
+
+function reorderCandidatesForLanguage(
+  chosen: StreamCandidate,
+  queue: StreamCandidate[],
+  lang: string,
+  preferBestMatch: boolean
+): { candidate: StreamCandidate; queue: StreamCandidate[] } {
+  const norm = lang.toLowerCase();
+  if (!norm || norm.includes('original')) {
+    return { candidate: chosen, queue };
+  }
+  const matching = queue.filter((c) => matchesAudioLanguage(c, lang));
+  if (matching.length === 0) {
+    return { candidate: chosen, queue };
+  }
+  const rest = queue.filter((c) => !matchesAudioLanguage(c, lang));
+  const reordered = [...matching, ...rest];
+  return {
+    candidate: preferBestMatch ? reordered[0] : chosen,
+    queue: reordered,
+  };
+}
+
+function extractDetectedTracks(candidate: StreamCandidate | null): string[] {
+  if (!candidate) return [];
+  const hay = `${candidate.audioFormat} ${candidate.title} ${candidate.editionLabel}`;
+  const candidates: Array<{ label: string; re: RegExp }> = [
+    { label: 'English', re: /\b(eng|english)\b/i },
+    { label: 'Dual Audio', re: /\b(dual[\s.-]?audio|multi[\s.-]?audio|multi)\b/i },
+    { label: 'Japanese', re: /\b(jap|japanese|jpn)\b/i },
+    { label: 'Korean', re: /\b(kor|korean)\b/i },
+    { label: 'Dolby Atmos', re: /\b(atmos)\b/i },
+    { label: 'DTS / TrueHD', re: /\b(dts|truehd)\b/i },
+  ];
+  const detected: string[] = [];
+  for (const entry of candidates) {
+    if (entry.re.test(hay)) {
+      detected.push(entry.label);
+    }
+  }
+  return detected;
 }
 
 type QualityFilter = 'All' | '4K' | '1080p' | 'Cached Debrid';
@@ -71,6 +137,8 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
   iptvConfig,
   stremioAddons = [],
   catalog = [],
+  preferredAudioLanguage,
+  onSelectPreferredAudioLanguage,
   onToggleMyList,
   onSelectSimilar,
   onPlay,
@@ -86,9 +154,15 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
   const [rich, setRich] = useState<RichMediaDetails | null>(null);
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [streamFilters, setStreamFilters] = useState<StreamFilterState>(DEFAULT_STREAM_FILTERS);
+  const [pendingPlay, setPendingPlay] = useState<{
+    candidate: StreamCandidate;
+    queue: StreamCandidate[];
+    fromPlayBest: boolean;
+  } | null>(null);
 
   const playBestRef = useRef<HTMLButtonElement | null>(null);
   const firstSourceRef = useRef<HTMLButtonElement | null>(null);
+  const preferredLangBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -185,11 +259,47 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
     };
   }, [item, servers, iptvConfig, stremioAddons, season, episode, xtreamEpisodes]);
 
+  const activePreferredLang = useMemo(() => {
+    const raw = (preferredAudioLanguage || loadUiPrefs().defaultAudioLang || 'Original Audio').trim();
+    if (raw.toLowerCase() === 'original') return 'Original Audio';
+    if (raw.toLowerCase() === 'hindi') return 'Hindi dub';
+    return raw;
+  }, [preferredAudioLanguage]);
+
+  const initiatePlayback = (
+    candidate: StreamCandidate,
+    queue: StreamCandidate[],
+    fromPlayBest: boolean
+  ) => {
+    const prefs = loadUiPrefs();
+    if (prefs.audioLanguagePromptMode === 'auto_play_preferred') {
+      const resolved = reorderCandidatesForLanguage(
+        candidate,
+        queue,
+        activePreferredLang,
+        fromPlayBest
+      );
+      onPlay(resolved.candidate, resolved.queue, activePreferredLang);
+      return;
+    }
+    setPendingPlay({ candidate, queue, fromPlayBest });
+  };
+
+  useEffect(() => {
+    if (!pendingPlay) return;
+    const t = window.setTimeout(() => {
+      preferredLangBtnRef.current?.focus();
+    }, 50);
+    return () => window.clearTimeout(t);
+  }, [pendingPlay]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (showFilterModal) {
+        if (pendingPlay) {
+          setPendingPlay(null);
+        } else if (showFilterModal) {
           setShowFilterModal(false);
         } else {
           onClose();
@@ -204,7 +314,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
       window.removeEventListener('keydown', onKey);
       window.clearTimeout(t);
     };
-  }, [onClose, showFilterModal]);
+  }, [onClose, showFilterModal, pendingPlay]);
 
   const poster = normalizePosterUrl(item.posterUrl, item.backdropUrl, item.imdbId);
   const backdrop = rich?.backdropUrl || item.backdropUrl || poster;
@@ -423,7 +533,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                 type="button"
                 tabIndex={0}
                 data-focusable="true"
-                onClick={() => onPlay(c, filteredCandidates)}
+                onClick={() => initiatePlayback(c, filteredCandidates, false)}
                 className="omia-card flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
               >
                 <div className="min-w-0 flex-1">
@@ -533,7 +643,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
               data-focusable="true"
               onClick={() => {
                 if (smartBest.candidate) {
-                  onPlay(smartBest.candidate, filteredCandidates);
+                  initiatePlayback(smartBest.candidate, filteredCandidates, true);
                 } else {
                   firstSourceRef.current?.focus();
                 }
@@ -883,6 +993,87 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
               >
                 <span>Done</span>
               </SlantedPill>
+            </div>
+          </div>
+        </div>
+      )}
+      {pendingPlay && (
+        <div
+          data-modal-root="true"
+          className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm"
+          onClick={() => setPendingPlay(null)}
+        >
+          <div
+            role="dialog"
+            aria-label="Audio Language"
+            className="flex h-full w-full max-w-sm flex-col border-l border-[#00D4FF]/35 bg-[#070d1a]/95 p-6 shadow-2xl backdrop-blur-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-white">Audio Language</h3>
+                <p className="text-[11px] text-slate-400">
+                  Choose playback audio track &amp; stream preference
+                </p>
+              </div>
+              <SlantedPill
+                variant="secondary"
+                data-focusable="true"
+                aria-label="Close audio language drawer"
+                onClick={() => setPendingPlay(null)}
+                className="px-2.5 py-1.5"
+              >
+                <X className="h-4 w-4" />
+              </SlantedPill>
+            </div>
+
+            <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto pr-1">
+              {(() => {
+                const detected = extractDetectedTracks(pendingPlay.candidate);
+                const allOptions = [
+                  ...STANDARD_AUDIO_LANGUAGES,
+                  ...detected.filter(
+                    (d) =>
+                      !STANDARD_AUDIO_LANGUAGES.some(
+                        (s) => s.toLowerCase() === d.toLowerCase()
+                      )
+                  ),
+                ];
+                return allOptions.map((lang) => {
+                  const isPreferred =
+                    lang.toLowerCase() === activePreferredLang.toLowerCase();
+                  return (
+                    <SlantedPill
+                      key={lang}
+                      ref={isPreferred ? preferredLangBtnRef : undefined}
+                      active={isPreferred}
+                      variant={isPreferred ? 'primary' : 'secondary'}
+                      tabIndex={0}
+                      data-focusable="true"
+                      onClick={() => {
+                        onSelectPreferredAudioLanguage?.(lang);
+                        const resolved = reorderCandidatesForLanguage(
+                          pendingPlay.candidate,
+                          pendingPlay.queue,
+                          lang,
+                          pendingPlay.fromPlayBest
+                        );
+                        setPendingPlay(null);
+                        onPlay(resolved.candidate, resolved.queue, lang);
+                      }}
+                      innerClassName="w-full justify-between gap-2"
+                      className="w-full px-4 py-3 text-xs font-bold"
+                    >
+                      <span>{lang}</span>
+                      {isPreferred && (
+                        <span className="rounded-full bg-[#06121E]/20 px-2 py-0.5 text-[10px] font-extrabold">
+                          Preferred
+                        </span>
+                      )}
+                    </SlantedPill>
+                  );
+                });
+              })()}
             </div>
           </div>
         </div>

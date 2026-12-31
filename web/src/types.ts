@@ -1,12 +1,33 @@
 export type NavSection =
   | 'search'
   | 'home'
+  | 'providers'
   | 'iptv_vod'
   | 'my_media'
   | 'discover'
   | 'watchlist'
   | 'media_hub'
   | 'settings';
+
+export type ProviderCatalogMode =
+  | 'merged'
+  | 'movies_series'
+  | 'hd_regional_dubs'
+  | 'anime_sub_dub';
+
+export type HomeRowCategoryId =
+  | 'indian'
+  | 'hindi'
+  | 'series'
+  | 'anime'
+  | 'asian'
+  | 'western_tv'
+  | 'kids_movies'
+  | 'music'
+  | 'turkish'
+  | 'arabic'
+  | 'indonesian'
+  | 'french';
 
 export type ServerType = 'silo' | 'jellyfin' | 'emby' | 'webdav';
 
@@ -158,6 +179,7 @@ export interface FloxProfile {
   watchlistIds: string[];
   continueWatchingIds: string[];
   favouriteIds: string[];
+  preferredAudioLanguage?: string;
   updatedAt: number;
 }
 

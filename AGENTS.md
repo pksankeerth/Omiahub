@@ -1,4 +1,4 @@
-# FluxHub (`com.fluxhub.app`) Wave Engineering & Release Policy
+# OmiaHub (`com.fluxhub.app`) Wave Engineering & Release Policy
 
 1. **One Wave = One Focused Scope:**
    - Implement features and fixes strictly in isolated waves.
@@ -10,7 +10,7 @@
    - `SettingsAboutPane.kt` reads `BuildConfig.VERSION_NAME` and `BuildConfig.VERSION_CODE` directly so the About screen and OTA updater stay synchronized automatically.
 
 3. **Verify Before Tagging & Pushing:**
-   - Run `.\gradlew.bat testDebugUnitTest assembleDebug --stacktrace` in `D:\FluxHub\FluxHub\` and confirm `BUILD SUCCESSFUL` with zero test or compilation errors.
+   - Run `.\gradlew.bat testDebugUnitTest assembleDebug --stacktrace` in `D:\OmiaHub\OmiaHub\` and confirm `BUILD SUCCESSFUL` with zero test or compilation errors.
    - Deploy to the Fire TV Stick (`adb connect 192.168.88.4:5555` -> `adb -s 192.168.88.4:5555 install -r app/build/outputs/apk/debug/app-debug.apk`), launch `com.fluxhub.app/.MainActivity`, and verify zero startup crashes via `adb -s 192.168.88.4:5555 logcat -d -s AndroidRuntime:E`.
    - Only commit and tag the wave (e.g., `wave-1-vX.Y.Z`) once unit tests, APK build, and Fire TV verification pass.
 

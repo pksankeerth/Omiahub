@@ -16,6 +16,7 @@ const UI_PREFS_KEY = 'fluxhub_ui_prefs_v1';
 
 export type PlayerEngineMode = 'auto' | 'native' | 'web';
 export type SmartPlayBestMode = 'auto' | '720p' | '1080p' | 'uncapped';
+export type AudioLanguagePromptMode = 'always_ask' | 'auto_play_preferred';
 
 export interface FluxHubUiPrefs {
   highContrastFocus: boolean;
@@ -24,7 +25,17 @@ export interface FluxHubUiPrefs {
   hardwareAcceleration: boolean;
   playerEngine: PlayerEngineMode;
   smartPlayBest: SmartPlayBestMode;
-  defaultAudioLang: 'English' | 'Original' | 'Hindi';
+  defaultAudioLang:
+    | 'Original Audio'
+    | 'English'
+    | 'Hindi dub'
+    | 'Kannada dub'
+    | 'Telugu dub'
+    | 'Tamil dub'
+    | 'Malayalam dub'
+    | 'Original'
+    | 'Hindi';
+  audioLanguagePromptMode: AudioLanguagePromptMode;
   defaultSubtitleLang: 'Off' | 'English' | 'Hindi' | 'Spanish' | 'Auto';
   showFullSynopsis: boolean;
   showContentRatings: boolean;
@@ -37,7 +48,8 @@ export const DEFAULT_UI_PREFS: FluxHubUiPrefs = {
   hardwareAcceleration: true,
   playerEngine: 'auto',
   smartPlayBest: 'auto',
-  defaultAudioLang: 'English',
+  defaultAudioLang: 'Original Audio',
+  audioLanguagePromptMode: 'always_ask',
   defaultSubtitleLang: 'Off',
   showFullSynopsis: true,
   showContentRatings: true,

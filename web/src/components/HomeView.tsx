@@ -1,8 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { RefreshCw, Sparkles, X } from 'lucide-react';
-import { MediaItem, ReleaseNotification } from '../types';
+import React, { useMemo } from 'react';
+import { MediaItem } from '../types';
+import {
+  DEFAULT_PROVIDER_PREFS,
+  filterCatalogByProviderMode,
+  filterItemsForHomeRow,
+  HOME_ROW_CATEGORIES,
+  ProfileProviderPrefs,
+} from '../services/providerPrefsService';
 import { PosterShelf } from './PosterShelf';
-import { CurvedPanel, SlantedPill, UpdateDialog } from './SlantedUi';
 
 interface HomeViewProps {
   movies: MediaItem[];
@@ -10,10 +15,8 @@ interface HomeViewProps {
   continueWatching: MediaItem[];
   watchlist: MediaItem[];
   watchlistIds: string[];
-  releaseBanner: ReleaseNotification | null;
+  providerPrefs?: ProfileProviderPrefs;
   firstPosterRef: React.Ref<HTMLButtonElement>;
-  onDismissBanner: () => void;
-  onUpdateAndReload: () => void;
   onLeftAtStart: () => void;
   onToggleWatchlist: (item: MediaItem) => void;
   onRemoveContinueWatching?: (item: MediaItem) => void;
@@ -27,79 +30,52 @@ export const HomeView: React.FC<HomeViewProps> = ({
   continueWatching,
   watchlist,
   watchlistIds,
-  releaseBanner,
+  providerPrefs = DEFAULT_PROVIDER_PREFS,
   firstPosterRef,
-  onDismissBanner,
-  onUpdateAndReload,
   onLeftAtStart,
   onToggleWatchlist,
   onRemoveContinueWatching,
   onClearContinueWatching,
   onSelectMedia,
 }) => {
-  const [showWhatsNew, setShowWhatsNew] = useState(false);
+  const filteredMovies = useMemo(
+    () => filterCatalogByProviderMode(movies, providerPrefs.mode),
+    [movies, providerPrefs.mode]
+  );
+  const filteredSeries = useMemo(
+    () => filterCatalogByProviderMode(series, providerPrefs.mode),
+    [series, providerPrefs.mode]
+  );
+  const combinedCatalog = useMemo(
+    () => [...filteredMovies, ...filteredSeries],
+    [filteredMovies, filteredSeries]
+  );
 
   const newReleasesMovies = useMemo(
-    () => [...movies].sort((a, b) => b.year - a.year || b.rating - a.rating),
-    [movies]
+    () => [...filteredMovies].sort((a, b) => b.year - a.year || b.rating - a.rating),
+    [filteredMovies]
   );
   const newReleasesSeries = useMemo(
-    () => [...series].sort((a, b) => b.year - a.year || b.rating - a.rating),
-    [series]
+    () => [...filteredSeries].sort((a, b) => b.year - a.year || b.rating - a.rating),
+    [filteredSeries]
   );
   const topRatedSeries = useMemo(
-    () => [...series].sort((a, b) => b.rating - a.rating || b.votes - a.votes),
-    [series]
+    () => [...filteredSeries].sort((a, b) => b.rating - a.rating || b.votes - a.votes),
+    [filteredSeries]
   );
 
+  const enabledCategoryShelves = useMemo(() => {
+    return HOME_ROW_CATEGORIES.filter((cat) => providerPrefs.visibleHomeRows[cat.id])
+      .map((cat) => ({
+        id: cat.id,
+        label: cat.label,
+        items: filterItemsForHomeRow(combinedCatalog, cat.id),
+      }))
+      .filter((shelf) => shelf.items.length > 0);
+  }, [combinedCatalog, providerPrefs.visibleHomeRows]);
+
   return (
-    <div className="flex h-full flex-col gap-6 overflow-y-auto px-5 pb-12 pt-5 no-scrollbar">
-      {releaseBanner && (
-        <CurvedPanel
-          tone="cyan"
-          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-        >
-          <div className="flex items-center gap-3">
-            <span className="omia-badge-slanted px-2.5 py-0.5 text-[11px]">
-              <Sparkles className="h-3 w-3" />
-              <span>v{releaseBanner.version}</span>
-            </span>
-            <div>
-              <p className="text-xs font-extrabold text-white">{releaseBanner.title}</p>
-              <p className="text-[11px] text-slate-300">
-                {releaseBanner.highlights[0]}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <SlantedPill
-              variant="secondary"
-              onClick={() => setShowWhatsNew(true)}
-              className="px-3.5 py-1.5 text-xs"
-            >
-              <span>What&apos;s New</span>
-            </SlantedPill>
-            <SlantedPill
-              variant="primary"
-              onClick={onUpdateAndReload}
-              className="px-3.5 py-1.5 text-xs"
-            >
-              <RefreshCw className="h-3 w-3" />
-              <span>Update Now</span>
-            </SlantedPill>
-            <SlantedPill
-              variant="secondary"
-              onClick={onDismissBanner}
-              className="px-2.5 py-1.5 text-xs"
-              aria-label="Dismiss update notification"
-            >
-              <X className="h-3.5 w-3.5" />
-            </SlantedPill>
-          </div>
-        </CurvedPanel>
-      )}
-
+    <div className="flex h-full flex-col gap-6 overflow-y-auto px-5 pb-12 pt-5">
       {continueWatching.length > 0 && (
         <PosterShelf
           title="Continue Watching"
@@ -116,7 +92,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       <PosterShelf
         title="Popular · Movies"
-        items={movies}
+        items={filteredMovies}
         watchlistIds={watchlistIds}
         onToggleWatchlist={onToggleWatchlist}
         firstCardRef={continueWatching.length === 0 ? firstPosterRef : undefined}
@@ -126,12 +102,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       <PosterShelf
         title="Popular · Series"
-        items={series}
+        items={filteredSeries}
         watchlistIds={watchlistIds}
         onToggleWatchlist={onToggleWatchlist}
         onLeftAtStart={onLeftAtStart}
         onSelect={onSelectMedia}
       />
+
+      {enabledCategoryShelves.map((shelf) => (
+        <PosterShelf
+          key={shelf.id}
+          title={shelf.label}
+          items={shelf.items}
+          watchlistIds={watchlistIds}
+          onToggleWatchlist={onToggleWatchlist}
+          onLeftAtStart={onLeftAtStart}
+          onSelect={onSelectMedia}
+        />
+      ))}
 
       {newReleasesMovies.length > 0 && (
         <PosterShelf
@@ -174,20 +162,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
           onToggleWatchlist={onToggleWatchlist}
           onLeftAtStart={onLeftAtStart}
           onSelect={onSelectMedia}
-        />
-      )}
-
-      {showWhatsNew && releaseBanner && (
-        <UpdateDialog
-          release={releaseBanner}
-          onUpdateNow={onUpdateAndReload}
-          onLater={() => {
-            setShowWhatsNew(false);
-            onDismissBanner();
-          }}
-          onClose={() => setShowWhatsNew(false)}
-          primaryLabel="Update Now"
-          laterLabel="Later"
         />
       )}
     </div>

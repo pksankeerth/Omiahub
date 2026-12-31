@@ -55,6 +55,7 @@ fun UnifiedPlayerOverlay(
     sourceLabel: String,
     headers: Map<String, String> = emptyMap(),
     failoverQueue: List<StreamCandidate> = emptyList(),
+    preferredAudioLanguage: String = "",
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
@@ -66,6 +67,25 @@ fun UnifiedPlayerOverlay(
 
     val player = remember(activeUrl, activeHeaders) {
         SingletonPlayerManager.prepareStream(context, activeUrl, activeTitle, activeHeaders)
+    }
+
+    LaunchedEffect(player, preferredAudioLanguage) {
+        val pref = preferredAudioLanguage.trim().lowercase()
+        if (pref.isNotBlank() && !pref.contains("original")) {
+            val iso = when {
+                pref.contains("hindi") -> "hi"
+                pref.contains("kannada") -> "kn"
+                pref.contains("telugu") -> "te"
+                pref.contains("tamil") -> "ta"
+                pref.contains("malayalam") -> "ml"
+                pref.contains("english") -> "en"
+                else -> pref.take(3)
+            }
+            player.trackSelectionParameters = player.trackSelectionParameters
+                .buildUpon()
+                .setPreferredAudioLanguage(iso)
+                .build()
+        }
     }
 
     var isPlaying by remember { mutableStateOf(true) }

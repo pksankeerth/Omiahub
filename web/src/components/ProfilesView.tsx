@@ -32,14 +32,8 @@ import {
 } from './profileAvatars';
 import { CurvedPanel, SlantedPill, SlantedToggle } from './SlantedUi';
 
-const LATEST_APK_URL =
-  'https://github.com/pksankeerth/fluxhub/releases/latest/download/fluxhub-release.apk';
-
 interface ProfilesViewProps {
   profiles: FloxProfile[];
-  releaseBanner?: ReleaseNotification | null;
-  onUpdateAndReload?: () => void;
-  onDismissUpdatePill?: () => void;
   onSelectProfile: (profile: FloxProfile, pinUnlocked: boolean) => void;
   onUpdateProfiles: (next: FloxProfile[]) => void;
 }
@@ -55,9 +49,6 @@ function getTimeOfDayGreeting(): string {
 
 export const ProfilesView: React.FC<ProfilesViewProps> = ({
   profiles,
-  releaseBanner,
-  onUpdateAndReload,
-  onDismissUpdatePill,
   onSelectProfile,
   onUpdateProfiles,
 }) => {
@@ -84,13 +75,6 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
 
   const sorted = sortProfilesFloxStyle(profiles);
   const greeting = useMemo(() => getTimeOfDayGreeting(), []);
-  const isAndroidOrFireTv = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    const win = window as unknown as { FluxHubAndroid?: unknown; FluxHubBridge?: unknown };
-    return Boolean(win.FluxHubAndroid || win.FluxHubBridge);
-  }, []);
-  const updatePill = releaseBanner?.isUpdateAvailable ? releaseBanner : null;
-  const apkDownloadUrl = updatePill?.apkUrl || LATEST_APK_URL;
 
   useEffect(() => {
     preloadIllustratedAvatars();
@@ -258,53 +242,6 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
         <h1 className="mt-1.5 text-3xl font-black tracking-tight text-white sm:text-4xl">
           Who&apos;s watching?
         </h1>
-        {updatePill && (
-          <CurvedPanel
-            tone="cyan"
-            className="mt-3 inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-2 text-[11px] shadow-lg"
-          >
-            <span className="omia-badge-slanted px-2.5 py-0.5 text-[10px]">
-              <Sparkles className="h-3 w-3" />
-              <span>v{updatePill.version}</span>
-            </span>
-            <span className="font-bold text-slate-100">Update Available</span>
-            {isAndroidOrFireTv ? (
-              <a
-                href={apkDownloadUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                tabIndex={0}
-                data-focusable="true"
-                className="omia-pill omia-pill-primary px-3 py-1 text-[11px]"
-              >
-                <span className="omia-pill-inner">
-                  <Download className="h-3 w-3" />
-                  <span>Download APK</span>
-                </span>
-              </a>
-            ) : (
-              <SlantedPill
-                variant="primary"
-                tabIndex={0}
-                data-focusable="true"
-                onClick={onUpdateAndReload}
-                className="px-3 py-1 text-[11px]"
-              >
-                <RefreshCw className="h-3 w-3" />
-                <span>Update Now</span>
-              </SlantedPill>
-            )}
-            <SlantedPill
-              variant="secondary"
-              tabIndex={0}
-              data-focusable="true"
-              onClick={onDismissUpdatePill}
-              className="px-2.5 py-1 text-[11px]"
-            >
-              <span>Later</span>
-            </SlantedPill>
-          </CurvedPanel>
-        )}
       </header>
 
       {/* Center Tall OmiaTV-Style Profile Cards */}

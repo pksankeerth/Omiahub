@@ -1,4 +1,4 @@
-name: FluxHub Multi-Platform Release (Web + Android + TV)
+name: OmiaHub Multi-Platform Release (Web + Android + TV)
 
 on:
   push:
@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: fluxhub-multiplatform-release
+  group: omiahub-multiplatform-release
   cancel-in-progress: false
 
 jobs:
@@ -37,7 +37,7 @@ jobs:
           npm ci || npm install
           npm run build
 
-      - name: Deploy to Firebase Hosting (fluxhub-tv)
+      - name: Deploy to Firebase Hosting (OmiaHub)
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
@@ -49,7 +49,7 @@ jobs:
       - name: Upload Web Bundle
         uses: actions/upload-artifact@v4
         with:
-          name: fluxhub-web-dist
+          name: omiahub-web-dist
           path: web/dist
 
   build-android:
@@ -81,7 +81,7 @@ jobs:
             echo "::error::Missing Android release signing secrets (ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD). Release signing is required."
             exit 1
           fi
-          KS_PATH="${RUNNER_TEMP}/fluxhub-release.jks"
+          KS_PATH="${RUNNER_TEMP}/omiahub-release.jks"
           printf '%s' "$B64" | tr -d '\r\n ' | base64 -d > "$KS_PATH"
           echo "ANDROID_KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
 
@@ -115,12 +115,12 @@ jobs:
       - name: Clean Up Ephemeral Keystore
         if: always()
         run: |
-          rm -f "${RUNNER_TEMP}/fluxhub-release.jks"
+          rm -f "${RUNNER_TEMP}/omiahub-release.jks"
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: fluxhub-android-apks
+          name: omiahub-android-apks
           path: dist-apks/fluxhub-release.apk
           if-no-files-found: error
 
@@ -138,7 +138,7 @@ jobs:
       - name: Download APKs
         uses: actions/download-artifact@v4
         with:
-          name: fluxhub-android-apks
+          name: omiahub-android-apks
           path: dist-apks
 
       - name: Create GitHub Release
@@ -169,7 +169,7 @@ jobs:
         if: env.HAS_FIREBASE_SECRET == 'true'
         run: |
           WEB_VER=$(node -p "require('./web/package.json').version")
-          echo "Release metadata prepared for FluxHub Web v$WEB_VER and Android TV APKs"
+          echo "Release metadata prepared for OmiaHub Web v$WEB_VER and Android TV APKs"
 
       - name: Send SMTP Release Broadcast
         if: env.HAS_SMTP_SECRET == 'true'
@@ -179,7 +179,7 @@ jobs:
           server_port: ${{ secrets.SMTP_PORT || '587' }}
           username: ${{ secrets.SMTP_USER }}
           password: ${{ secrets.SMTP_PASS }}
-          subject: "FluxHub Release Published (${{ github.ref_name }})"
+          subject: "OmiaHub Release Published (${{ github.ref_name }})"
           to: ${{ secrets.SMTP_RECIPIENT || secrets.SMTP_USER }}
-          from: "FluxHub Releases <${{ secrets.SMTP_USER }}>"
-          body: "FluxHub multi-platform release ${{ github.ref_name }} is now live on https://fluxhub-tv.web.app and GitHub Releases."
+          from: "OmiaHub Releases <${{ secrets.SMTP_USER }}>"
+          body: "OmiaHub multi-platform release ${{ github.ref_name }} is now live on https://fluxhub-tv.web.app and GitHub Releases."

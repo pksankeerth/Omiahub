@@ -61,17 +61,23 @@ import { IptvVodView } from './components/IptvVodView';
 import { MyMediaView } from './components/MyMediaView';
 import { MediaHubView } from './components/MediaHubView';
 import { ProfilesView } from './components/ProfilesView';
+import { ProvidersView } from './components/ProvidersView';
 import { SettingsTab, SettingsView } from './components/SettingsView';
 import { DetailsModal } from './components/DetailsModal';
 import { PlayerMediaContext, WebPlayerOverlay } from './components/WebPlayerOverlay';
 import { PosterShelf } from './components/PosterShelf';
 import { SlantedPill, StatusToast, UpdateDialog } from './components/SlantedUi';
+import {
+  loadProfileProviderPrefs,
+  ProfileProviderPrefs,
+  saveProfileProviderPrefs,
+} from './services/providerPrefsService';
 import { loadUiPrefs } from './services/sourcesRegistry';
 import { installSpatialNavigation } from './utils/spatialNav';
 
-const APP_VERSION = '0.3.30';
-const ALIGNED_APP_VERSION = '0.5.55';
-const ALIGNED_BUILD_NUMBER = 60;
+const APP_VERSION = '0.3.31';
+const ALIGNED_APP_VERSION = '0.5.56';
+const ALIGNED_BUILD_NUMBER = 61;
 const RESUME_PROFILE_KEY = 'fluxhub_resume_profile_v1';
 
 interface ResumeProfilePayload {
@@ -136,8 +142,14 @@ export function App() {
   const [discoverFilter, setDiscoverFilter] = useState<MultiDiscoverFilterState>(DEFAULT_MULTI_DISCOVER_FILTER);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [releaseBanner, setReleaseBanner] = useState<ReleaseNotification | null>(null);
-  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const dismissedUpdateKeyRef = useRef<string | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<number | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [providerPrefs, setProviderPrefs] = useState<ProfileProviderPrefs>(() =>
+    loadProfileProviderPrefs(resumeState?.profileId || getActiveProfileId())
+  );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
@@ -149,6 +161,10 @@ export function App() {
   } | null>(null);
 
   const firstPosterRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    setProviderPrefs(loadProfileProviderPrefs(activeProfile.id));
+  }, [activeProfile.id]);
 
   const runUpdateCheck = useCallback((forceShow = false) => {
     checkReleaseNotification(APP_VERSION, {
@@ -162,7 +178,7 @@ export function App() {
         note.isUpdateAvailable &&
         (forceShow || dismissedUpdateKeyRef.current !== updateKey)
       ) {
-        setShowUpdateModal(true);
+        setUpdateModalOpen(true);
       }
     });
   }, []);
@@ -176,9 +192,54 @@ export function App() {
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
+
+    const win = window as unknown as {
+      __omiahubOnUpdateAvailable?: (payload: {
+        version: string;
+        build?: number;
+        title?: string;
+        apkUrl?: string;
+        notes?: string;
+      }) => void;
+      __omiahubUpdateProgress?: (percent: number, status: string, error: string) => void;
+    };
+
+    win.__omiahubOnUpdateAvailable = (payload) => {
+      if (!payload?.version) return;
+      const highlights = payload.notes
+        ? payload.notes
+            .split('\n')
+            .map((l) => l.replace(/^[-•*]\s*/, '').trim())
+            .filter(Boolean)
+            .slice(0, 6)
+        : ['New OmiaHub release ready to install.'];
+      setReleaseBanner({
+        version: payload.version,
+        build: payload.build,
+        currentVersion: ALIGNED_APP_VERSION,
+        currentBuild: ALIGNED_BUILD_NUMBER,
+        title: payload.title || `Update Available · v${payload.version}`,
+        highlights: highlights.length > 0 ? highlights : ['New OmiaHub release ready to install.'],
+        apkUrl: payload.apkUrl,
+        isUpdateAvailable: true,
+      });
+      setUpdateProgress(null);
+      setUpdateStatus(null);
+      setUpdateError(null);
+      setUpdateModalOpen(true);
+    };
+
+    win.__omiahubUpdateProgress = (percent, status, error) => {
+      setUpdateProgress(percent > 0 ? percent : null);
+      setUpdateStatus(status || null);
+      setUpdateError(error || null);
+    };
+
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibility);
+      delete win.__omiahubOnUpdateAvailable;
+      delete win.__omiahubUpdateProgress;
     };
   }, [runUpdateCheck]);
 
@@ -505,11 +566,15 @@ export function App() {
     mediaContext?: PlayerMediaContext
   ) => {
     const prefs = loadUiPrefs();
-    const androidBridge = (
-      window as unknown as {
-        FluxHubAndroid?: { playNative?: (url: string, title: string, source: string) => void };
-      }
-    ).FluxHubAndroid;
+    const win = window as unknown as {
+      AndroidBridge?: {
+        playNative?: (url: string, title: string, source: string, preferredAudioLanguage?: string) => void;
+      };
+      FluxHubAndroid?: {
+        playNative?: (url: string, title: string, source: string, preferredAudioLanguage?: string) => void;
+      };
+    };
+    const androidBridge = win.AndroidBridge || win.FluxHubAndroid;
 
     if (
       (prefs.playerEngine === 'native' || prefs.playerEngine === 'auto') &&
@@ -523,7 +588,12 @@ export function App() {
           // keep original url
         }
       }
-      androidBridge.playNative(rawUrl, title, candidate.sourceName);
+      androidBridge.playNative(
+        rawUrl,
+        title,
+        candidate.sourceName,
+        mediaContext?.preferredAudioLanguage || ''
+      );
       return;
     }
 
@@ -532,16 +602,23 @@ export function App() {
 
   const handleUpdateAndReload = useCallback(async () => {
     const win = window as unknown as {
-      FluxHubAndroid?: { checkForUpdates?: () => void };
-      AndroidBridge?: { checkForUpdates?: () => void };
+      AndroidBridge?: { downloadAndInstallUpdate?: (apkUrl: string) => void };
+      FluxHubAndroid?: { downloadAndInstallUpdate?: (apkUrl: string) => void };
     };
-    const nativeCheck = win.FluxHubAndroid?.checkForUpdates || win.AndroidBridge?.checkForUpdates;
-    if (typeof nativeCheck === 'function') {
-      setShowUpdateModal(false);
-      nativeCheck();
+    const nativeDownloader =
+      win.AndroidBridge?.downloadAndInstallUpdate ||
+      win.FluxHubAndroid?.downloadAndInstallUpdate;
+
+    if (typeof nativeDownloader === 'function' && releaseBanner?.apkUrl) {
+      setUpdateError(null);
+      setUpdateProgress(5);
+      setUpdateStatus('Starting APK download...');
+      nativeDownloader(releaseBanner.apkUrl);
       return;
     }
+
     markReleaseSeen(APP_VERSION);
+    setUpdateModalOpen(false);
     try {
       localStorage.setItem(
         RESUME_PROFILE_KEY,
@@ -565,14 +642,32 @@ export function App() {
     const nextUrl = new URL(window.location.href);
     nextUrl.searchParams.set('v', String(Date.now()));
     window.location.replace(nextUrl.toString());
-  }, [activeProfile.id, pinUnlocked]);
+  }, [activeProfile.id, pinUnlocked, releaseBanner?.apkUrl]);
 
   const handleDismissUpdateSession = useCallback(() => {
     if (releaseBanner) {
       dismissedUpdateKeyRef.current = `${releaseBanner.version}#${releaseBanner.build ?? 0}`;
     }
-    setShowUpdateModal(false);
+    markReleaseSeen(APP_VERSION);
+    setUpdateModalOpen(false);
   }, [releaseBanner]);
+
+  const globalUpdateModal =
+    updateModalOpen && releaseBanner?.isUpdateAvailable ? (
+      <UpdateDialog
+        release={releaseBanner}
+        currentVersion={ALIGNED_APP_VERSION}
+        currentBuild={ALIGNED_BUILD_NUMBER}
+        downloadProgress={updateProgress}
+        downloadStatus={updateStatus}
+        downloadError={updateError}
+        onUpdateNow={handleUpdateAndReload}
+        onLater={handleDismissUpdateSession}
+        onClose={handleDismissUpdateSession}
+        primaryLabel="Update Now"
+        laterLabel="Later"
+      />
+    ) : null;
 
   if (showSplash) {
     return (
@@ -606,9 +701,6 @@ export function App() {
       <>
         <ProfilesView
           profiles={profiles}
-          releaseBanner={releaseBanner}
-          onUpdateAndReload={handleUpdateAndReload}
-          onDismissUpdatePill={handleDismissUpdateSession}
           onSelectProfile={(prof, unlocked) => {
             setActiveProfileId(prof.id);
             setActiveProfileIdState(prof.id);
@@ -621,15 +713,7 @@ export function App() {
             saveProfiles(next);
           }}
         />
-        {showUpdateModal && releaseBanner?.isUpdateAvailable && (
-          <UpdateDialog
-            release={releaseBanner}
-            onUpdateNow={handleUpdateAndReload}
-            onLater={handleDismissUpdateSession}
-            primaryLabel="Update Now"
-            laterLabel="Later"
-          />
-        )}
+        {globalUpdateModal}
       </>
     );
   }
@@ -671,18 +755,24 @@ export function App() {
             continueWatching={continueWatchingItems}
             watchlist={watchlistItems}
             watchlistIds={activeProfile.watchlistIds}
-            releaseBanner={releaseBanner}
+            providerPrefs={providerPrefs}
             firstPosterRef={firstPosterRef}
-            onDismissBanner={() => {
-              markReleaseSeen(APP_VERSION);
-              setReleaseBanner(null);
-            }}
-            onUpdateAndReload={handleUpdateAndReload}
             onLeftAtStart={() => setRailExpanded(true)}
             onToggleWatchlist={handleToggleWatchlist}
             onRemoveContinueWatching={handleRemoveContinueWatching}
             onClearContinueWatching={handleClearContinueWatching}
             onSelectMedia={setSelectedMedia}
+          />
+        )}
+
+        {activeSection === 'providers' && (
+          <ProvidersView
+            activeProfile={activeProfile}
+            prefs={providerPrefs}
+            onUpdatePrefs={(next) => {
+              setProviderPrefs(next);
+              saveProfileProviderPrefs(activeProfile.id, next);
+            }}
           />
         )}
 
@@ -832,16 +922,6 @@ export function App() {
 
       <StatusToast message={toastMessage} />
 
-      {showUpdateModal && releaseBanner?.isUpdateAvailable && (
-        <UpdateDialog
-          release={releaseBanner}
-          onUpdateNow={handleUpdateAndReload}
-          onLater={handleDismissUpdateSession}
-          primaryLabel="Update Now"
-          laterLabel="Later"
-        />
-      )}
-
       {selectedMedia && (
         <DetailsModal
           item={selectedMedia}
@@ -850,9 +930,19 @@ export function App() {
           iptvConfig={iptvConfig}
           stremioAddons={stremioAddons}
           catalog={crossSourceCatalog}
+          preferredAudioLanguage={activeProfile.preferredAudioLanguage}
+          onSelectPreferredAudioLanguage={(lang) => {
+            const nextProfiles = profiles.map((p) =>
+              p.id === activeProfile.id
+                ? { ...p, preferredAudioLanguage: lang, updatedAt: Date.now() }
+                : p
+            );
+            setProfiles(nextProfiles);
+            saveProfiles(nextProfiles);
+          }}
           onToggleMyList={handleToggleWatchlist}
           onSelectSimilar={(nextItem) => setSelectedMedia(nextItem)}
-          onPlay={(candidate, queue) => {
+          onPlay={(candidate, queue, preferredAudioLanguage) => {
             handleRecordContinueWatching(selectedMedia);
             const title = selectedMedia.title;
             const ctx: PlayerMediaContext = {
@@ -860,6 +950,7 @@ export function App() {
               tmdbId: selectedMedia.tmdbId,
               isSeries: selectedMedia.isSeries,
               stremioAddons,
+              preferredAudioLanguage,
             };
             setSelectedMedia(null);
             launchPlayer(title, candidate, queue, ctx);
@@ -877,6 +968,8 @@ export function App() {
           onClose={() => setActivePlayback(null)}
         />
       )}
+
+      {globalUpdateModal}
     </div>
   );
 }
