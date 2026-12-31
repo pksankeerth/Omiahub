@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { DownloaderCard } from './DownloaderCard';
 import { BuiltInSourcesManager } from './BuiltInSourcesManager';
+import { ExternalSourcesManager } from './ExternalSourcesManager';
 import { CurvedPanel, SlantedPill, SlantedToggle } from './SlantedUi';
 import {
   FluxHubUiPrefs,
@@ -135,7 +136,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSyncNow: _onSyncNow,
 }) => {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
-  const [sourcesSubTab, setSourcesSubTab] = useState<'builtin' | 'byol' | 'stremio' | 'debrid'>('builtin');
+  const [sourcesSubTab, setSourcesSubTab] = useState<'external' | 'builtin' | 'byol' | 'stremio' | 'debrid'>('external');
   const [uiPrefs, setUiPrefs] = useState<FluxHubUiPrefs>(() => loadUiPrefs());
   const [modalTarget, setModalTarget] = useState<ServerType | null>(null);
   const [showIptvModal, setShowIptvModal] = useState(false);
@@ -848,15 +849,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div>
                 <h2 className="text-xl font-extrabold text-white">Sources</h2>
                 <p className="text-xs text-slate-400">
-                  Manage built-in resolvers (1–70), 5s Parallel Gather Mode, personal servers, Stremio add-ons, and Debrid keys.
+                  Manage external accounts, 77+ internal direct servers, 5s Parallel Gather Mode, personal servers, and add-ons.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 {(
                   [
-                    ['builtin', 'Built-in (1–70)'],
+                    ['external', 'External Sources'],
+                    ['builtin', 'Internal (77+)'],
                     ['byol', 'Personal Servers'],
-                    ['stremio', `Stremio (${stremioAddons.length})`],
+                    ['stremio', `Add-ons (${stremioAddons.length})`],
                     ['debrid', 'Debrid'],
                   ] as const
                 ).map(([sid, slabel]) => (
@@ -874,6 +876,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </div>
 
+            {sourcesSubTab === 'external' && <ExternalSourcesManager />}
             {sourcesSubTab === 'builtin' && <BuiltInSourcesManager />}
           </div>
         )}

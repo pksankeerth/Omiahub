@@ -1,12 +1,29 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { ArrowLeft, Captions, ExternalLink, Maximize2, Music, Pause, Play, RotateCcw, RotateCw, Server } from 'lucide-react';
+import {
+  Activity,
+  ArrowLeft,
+  Captions,
+  ExternalLink,
+  Info,
+  Maximize2,
+  Music,
+  Pause,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  RotateCw,
+  Server,
+  X,
+} from 'lucide-react';
 import { StreamCandidate, StremioAddonConfig } from '../types';
 import {
   ExternalSubtitleTrack,
   fetchExternalSubtitles,
   loadSubtitleAsVttBlobUrl,
 } from '../services/subtitleService';
+import { probeStreamCandidate } from '../services/streamResolver';
+import { SlantedPill } from './SlantedUi';
 
 export interface PlayerMediaContext {
   imdbId?: string;
@@ -61,10 +78,13 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
 
-  const [queueIndex, setQueueIndex] = useState(() =>
-    Math.max(0, queue.findIndex((c) => c.id === initialCandidate.id))
+  const [activeQueue, setActiveQueue] = useState<StreamCandidate[]>(() =>
+    queue.length > 0 ? queue : [initialCandidate]
   );
-  const activeCandidate = queue[queueIndex] || initialCandidate;
+  const [queueIndex, setQueueIndex] = useState(() =>
+    Math.max(0, (queue.length > 0 ? queue : [initialCandidate]).findIndex((c) => c.id === initialCandidate.id))
+  );
+  const activeCandidate = activeQueue[queueIndex] || initialCandidate;
 
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
@@ -72,6 +92,13 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
   const [hudVisible, setHudVisible] = useState(true);
   const [centerFeedback, setCenterFeedback] = useState<string | null>(null);
   const [showStreamsMenu, setShowStreamsMenu] = useState(false);
+  const [showStreamInfo, setShowStreamInfo] = useState(false);
+  const [streamInfoTab, setStreamInfoTab] = useState<'stream' | 'report'>('stream');
+  const [selectedTier, setSelectedTier] = useState<string>(
+    () => initialCandidate.tierGroup || 'External Accounts'
+  );
+  const [retryingTier, setRetryingTier] = useState<string | null>(null);
+  const [stallCount, setStallCount] = useState(0);
   const [audioTracks, setAudioTracks] = useState<Array<{ id: number; name: string }>>([]);
   const [subtitleTracks, setSubtitleTracks] = useState<Array<{ id: number; name: string }>>([]);
   const [activeAudio, setActiveAudio] = useState<number>(-1);
@@ -87,13 +114,50 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
 
   const hideTimerRef = useRef<number | null>(null);
   const stallTimerRef = useRef<number | null>(null);
+  const hotswapStallTimerRef = useRef<number | null>(null);
+  const resumeTimestampRef = useRef<number>(0);
   const extBlobUrlsRef = useRef<string[]>([]);
+
+  const orderedTiers = useMemo(
+    () => [
+      'External Accounts',
+      'Personal Media',
+      'IPTV VOD',
+      'Catalog Providers',
+      'Priority 4K/HD',
+      'Internal 77+ Servers',
+    ],
+    []
+  );
+
+  const tierMap = useMemo(() => {
+    const map = new Map<string, StreamCandidate[]>();
+    for (const tier of orderedTiers) map.set(tier, []);
+    for (const cand of activeQueue) {
+      const key = cand.tierGroup || 'Priority 4K/HD';
+      const arr = map.get(key) || [];
+      arr.push(cand);
+      map.set(key, arr);
+    }
+    return map;
+  }, [activeQueue, orderedTiers]);
+
+  const switchToCandidate = (targetIdx: number, preserveTimestamp = true, reason?: string) => {
+    if (targetIdx < 0 || targetIdx >= activeQueue.length) return;
+    if (preserveTimestamp && videoRef.current && videoRef.current.currentTime > 1) {
+      resumeTimestampRef.current = videoRef.current.currentTime;
+    }
+    setQueueIndex(targetIdx);
+    setPlaybackError(null);
+    setIsBuffering(true);
+    if (reason) setCenterFeedback(reason);
+  };
 
   const revealHud = () => {
     setHudVisible(true);
     if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
     hideTimerRef.current = window.setTimeout(() => {
-      if (!showStreamsMenu && !showTrackMenu) {
+      if (!showStreamsMenu && !showTrackMenu && !showStreamInfo) {
         setHudVisible(false);
       }
     }, 3000);
@@ -104,7 +168,7 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
     return () => {
       if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
     };
-  }, [showStreamsMenu, showTrackMenu]);
+  }, [showStreamsMenu, showTrackMenu, showStreamInfo]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -143,10 +207,45 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
       }
     }, 10_000);
 
-    const onPlaying = () => markStarted();
-    const onCanPlay = () => markStarted();
+    const onPlaying = () => {
+      markStarted();
+      if (hotswapStallTimerRef.current) {
+        window.clearTimeout(hotswapStallTimerRef.current);
+        hotswapStallTimerRef.current = null;
+      }
+    };
+    const onCanPlay = () => {
+      markStarted();
+      if (resumeTimestampRef.current > 1 && video.currentTime < 1) {
+        try {
+          video.currentTime = resumeTimestampRef.current;
+        } catch {
+          // ignore seek error before metadata
+        }
+        resumeTimestampRef.current = 0;
+      }
+    };
+    const onWaitingOrStalled = () => {
+      if (!started || video.paused) return;
+      setIsBuffering(true);
+      if (hotswapStallTimerRef.current) return;
+      hotswapStallTimerRef.current = window.setTimeout(() => {
+        hotswapStallTimerRef.current = null;
+        if (queueIndex + 1 < activeQueue.length) {
+          setStallCount((c) => c + 1);
+          switchToCandidate(
+            queueIndex + 1,
+            true,
+            `Stall > 3s · Hot-swapped to ${activeQueue[queueIndex + 1].sourceName}`
+          );
+        }
+      }, 3000);
+    };
+
     video.addEventListener('playing', onPlaying);
     video.addEventListener('canplay', onCanPlay);
+    video.addEventListener('waiting', onWaitingOrStalled);
+    video.addEventListener('stalled', onWaitingOrStalled);
 
     const src = activeCandidate.url;
     if (Hls.isSupported() && (activeCandidate.isHls || src.toLowerCase().includes('.m3u8'))) {
@@ -179,8 +278,9 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
       });
       hls.on(Hls.Events.ERROR, (_ev, data) => {
         if (data.fatal) {
-          if (queueIndex + 1 < queue.length) {
-            setQueueIndex((prev) => prev + 1);
+          if (queueIndex + 1 < activeQueue.length) {
+            setStallCount((c) => c + 1);
+            switchToCandidate(queueIndex + 1, true, `Switched to ${activeQueue[queueIndex + 1].sourceName}`);
           } else {
             setIsBuffering(false);
             setPlaybackError(
@@ -201,9 +301,15 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
     return () => {
       video.removeEventListener('playing', onPlaying);
       video.removeEventListener('canplay', onCanPlay);
+      video.removeEventListener('waiting', onWaitingOrStalled);
+      video.removeEventListener('stalled', onWaitingOrStalled);
       if (stallTimerRef.current) {
         window.clearTimeout(stallTimerRef.current);
         stallTimerRef.current = null;
+      }
+      if (hotswapStallTimerRef.current) {
+        window.clearTimeout(hotswapStallTimerRef.current);
+        hotswapStallTimerRef.current = null;
       }
       hlsRef.current?.destroy();
       hlsRef.current = null;
@@ -211,7 +317,7 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
       video.removeAttribute('src');
       video.load();
     };
-  }, [activeCandidate.url, activeCandidate.isHls, queueIndex, queue.length]);
+  }, [activeCandidate.url, activeCandidate.isHls, queueIndex, activeQueue.length]);
 
   useEffect(() => {
     const hasEmbeddedSubs = subtitleTracks.length > 0;
@@ -284,9 +390,10 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
 
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (showStreamsMenu || showTrackMenu) {
+        if (showStreamsMenu || showTrackMenu || showStreamInfo) {
           setShowStreamsMenu(false);
           setShowTrackMenu(null);
+          setShowStreamInfo(false);
         } else if (hudVisible) {
           setHudVisible(false);
         } else {
@@ -324,7 +431,7 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hudVisible, showStreamsMenu, showTrackMenu, onClose]);
+  }, [hudVisible, showStreamsMenu, showTrackMenu, showStreamInfo, onClose]);
 
   useEffect(() => {
     if (!centerFeedback) return;
@@ -424,8 +531,9 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
         onError={() => {
-          if (queueIndex + 1 < queue.length) {
-            setQueueIndex((i) => i + 1);
+          if (queueIndex + 1 < activeQueue.length) {
+            setStallCount((c) => c + 1);
+            switchToCandidate(queueIndex + 1, true, `Switched to ${activeQueue[queueIndex + 1].sourceName}`);
           } else {
             setIsBuffering(false);
             setPlaybackError(
@@ -471,14 +579,12 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
           <p className="text-base font-extrabold text-white">Playback Unavailable</p>
           <p className="text-xs text-slate-300">{playbackError}</p>
           <div className="mt-1 flex flex-wrap justify-center gap-2.5">
-            {queue.length > 1 && (
+            {activeQueue.length > 1 && (
               <button
                 type="button"
                 data-focusable="true"
                 onClick={() => {
-                  setPlaybackError(null);
-                  setIsBuffering(true);
-                  setQueueIndex((i) => (i + 1) % queue.length);
+                  switchToCandidate((queueIndex + 1) % activeQueue.length, true);
                 }}
                 className="rounded-full bg-cyan-400 px-5 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300 focus:ring-2 focus:ring-cyan-400"
               >
@@ -574,14 +680,36 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowStreamsMenu(!showStreamsMenu)}
-          className="flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/25"
-        >
-          <Server className="h-3.5 w-3.5 text-cyan-300" />
-          <span>{activeCandidate.sourceName}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-focusable="true"
+            onClick={() => {
+              setShowStreamInfo(false);
+              setShowTrackMenu(null);
+              setSelectedTier(activeCandidate.tierGroup || 'Priority 4K/HD');
+              setShowStreamsMenu((v) => !v);
+            }}
+            className="flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/25 focus:ring-2 focus:ring-cyan-400"
+          >
+            <Server className="h-3.5 w-3.5 text-[#00D4FF]" />
+            <span>Sources</span>
+          </button>
+
+          <button
+            type="button"
+            data-focusable="true"
+            onClick={() => {
+              setShowStreamsMenu(false);
+              setShowTrackMenu(null);
+              setShowStreamInfo((v) => !v);
+            }}
+            className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/25 focus:ring-2 focus:ring-cyan-400"
+          >
+            <Info className="h-3.5 w-3.5 text-[#00D4FF]" />
+            <span>Stream info</span>
+          </button>
+        </div>
       </div>
 
       {/* Bottom Gradient HUD */}
@@ -655,25 +783,456 @@ export const WebPlayerOverlay: React.FC<WebPlayerOverlayProps> = ({
         </div>
       </div>
 
+      {/* Two-Column Sources Switcher Overlay */}
       {showStreamsMenu && (
-        <div className="absolute right-6 top-16 w-72 rounded-2xl border border-white/15 bg-[#091122]/95 p-3 shadow-2xl backdrop-blur-xl">
-          <p className="mb-2 text-xs font-bold text-slate-400">Switch Stream</p>
-          <div className="flex max-h-60 flex-col gap-1 overflow-y-auto no-scrollbar">
-            {queue.map((cand, i) => (
-              <button
-                key={cand.id}
-                type="button"
-                onClick={() => {
-                  setQueueIndex(i);
-                  setShowStreamsMenu(false);
-                }}
-                className={`rounded-lg px-3 py-2 text-left text-xs ${
-                  i === queueIndex ? 'bg-cyan-400/20 text-cyan-300' : 'text-slate-200 hover:bg-white/10'
-                }`}
+        <div
+          data-modal-root="true"
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowStreamsMenu(false);
+          }}
+          className="fixed inset-0 z-30 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xl"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-[78vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-cyan-400/35 bg-[#07101f]/90 shadow-2xl backdrop-blur-2xl"
+          >
+            {/* Active Header Badge */}
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-6 py-4">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="rounded-full bg-[#00D4FF] px-3.5 py-1 text-xs font-extrabold text-[#06121E]">
+                  Sources • {activeCandidate.qualityLabel} • {activeCandidate.sourceName}
+                </span>
+                <span className="text-xs font-semibold text-slate-400">
+                  {activeQueue.length} verified node{activeQueue.length === 1 ? '' : 's'}
+                </span>
+              </div>
+              <SlantedPill
+                variant="secondary"
+                tabIndex={0}
+                data-focusable="true"
+                onClick={() => setShowStreamsMenu(false)}
+                aria-label="Close Sources"
+                className="px-2.5 py-1.5"
               >
-                {cand.sourceName} · {cand.qualityLabel}
-              </button>
-            ))}
+                <X className="h-4 w-4" />
+              </SlantedPill>
+            </div>
+
+            {/* Two-Column Body */}
+            <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+              {/* Left Pane: In your order */}
+              <div className="w-full shrink-0 border-b border-white/10 bg-black/25 p-4 md:w-64 md:border-b-0 md:border-r overflow-y-auto">
+                <p className="mb-3 px-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  In your order
+                </p>
+                <div className="flex flex-col gap-1.5">
+                  {Array.from(tierMap.entries()).map(([tier, items]) => {
+                    const isSelected = selectedTier === tier;
+                    return (
+                      <div
+                        key={tier}
+                        className={`rounded-2xl border p-2.5 transition ${
+                          isSelected
+                            ? 'border-[#00D4FF]/60 bg-[#00D4FF]/14'
+                            : 'border-white/10 bg-white/5 hover:border-white/25'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          tabIndex={0}
+                          data-focusable="true"
+                          onClick={() => setSelectedTier(tier)}
+                          className="flex w-full items-center justify-between gap-2 text-left"
+                        >
+                          <span
+                            className={`text-xs font-extrabold ${
+                              isSelected ? 'text-[#38E8FF]' : 'text-white'
+                            }`}
+                          >
+                            {tier}
+                          </span>
+                          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-300">
+                            {items.length}
+                          </span>
+                        </button>
+
+                        {items.length === 0 && (
+                          <div className="mt-2 flex items-center justify-between gap-2 border-t border-white/10 pt-2">
+                            <span className="text-[10px] text-slate-400">
+                              Nothing for this one
+                            </span>
+                            <button
+                              type="button"
+                              tabIndex={0}
+                              data-focusable="true"
+                              disabled={retryingTier === tier}
+                              onClick={async () => {
+                                setRetryingTier(tier);
+                                await Promise.allSettled(
+                                  activeQueue.slice(0, 3).map((c) => probeStreamCandidate(c.url))
+                                );
+                                setRetryingTier(null);
+                                setCenterFeedback(`Looked again in ${tier}`);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full bg-cyan-400/15 px-2 py-0.5 text-[10px] font-bold text-[#38E8FF] hover:bg-cyan-400/25"
+                            >
+                              <RefreshCw
+                                className={`h-2.5 w-2.5 ${retryingTier === tier ? 'animate-spin' : ''}`}
+                              />
+                              <span>look again</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Right Pane: Stream Nodes / Files */}
+              <div className="flex-1 overflow-y-auto p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <p className="text-xs font-extrabold text-[#38E8FF]">{selectedTier}</p>
+                  <span className="text-[11px] text-slate-400">
+                    Click any node for timestamp-preserved hot-swap
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {(tierMap.get(selectedTier) || []).length === 0 ? (
+                    <div className="rounded-2xl border border-white/10 bg-white/5 p-6 text-center text-xs text-slate-300">
+                      Nothing for this one • click <strong className="text-[#38E8FF]">look again</strong> in the left pane to run a targeted retry.
+                    </div>
+                  ) : (
+                    (tierMap.get(selectedTier) || []).map((cand) => {
+                      const idxInQueue = activeQueue.findIndex((q) => q.id === cand.id);
+                      const isCurrent = cand.id === activeCandidate.id;
+                      return (
+                        <button
+                          key={`node-${cand.id}`}
+                          type="button"
+                          tabIndex={0}
+                          data-focusable="true"
+                          onClick={() => {
+                            if (idxInQueue >= 0) {
+                              switchToCandidate(
+                                idxInQueue,
+                                true,
+                                `Hot-swapped to ${cand.sourceName}`
+                              );
+                            }
+                            setShowStreamsMenu(false);
+                          }}
+                          className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${
+                            isCurrent
+                              ? 'border-[#00D4FF] bg-[#00D4FF]/15'
+                              : 'border-white/10 bg-white/5 hover:border-cyan-400/50 hover:bg-white/10'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              {isCurrent && (
+                                <span className="inline-flex h-3.5 items-end gap-0.5" aria-hidden="true">
+                                  <span className="omia-eq-bar-1 h-3 w-0.5 rounded-full bg-[#00D4FF]" />
+                                  <span className="omia-eq-bar-2 h-3 w-0.5 rounded-full bg-[#00D4FF]" />
+                                  <span className="omia-eq-bar-3 h-3 w-0.5 rounded-full bg-[#00D4FF]" />
+                                </span>
+                              )}
+                              <p className="truncate text-xs font-extrabold text-white">
+                                {cand.title}
+                              </p>
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                              <span className="rounded bg-[#00D4FF]/20 px-1.5 py-0.5 text-[#38E8FF]">
+                                {cand.qualityLabel}
+                              </span>
+                              <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-200">
+                                {cand.container || (cand.isHls ? 'HLS' : 'MP4')}
+                              </span>
+                              {cand.codec && (
+                                <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-200">
+                                  {cand.codec}
+                                </span>
+                              )}
+                              {cand.dynamicRange && cand.dynamicRange !== 'SDR' && (
+                                <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-amber-300">
+                                  {cand.dynamicRange}
+                                </span>
+                              )}
+                              <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-200">
+                                {cand.audioFormat}
+                              </span>
+                              <span className="text-slate-400">
+                                {cand.sourceName}
+                                {cand.throughputMbps
+                                  ? ` · ${cand.throughputMbps} Mbps`
+                                  : ` · ${cand.latencyMs}ms`}
+                              </span>
+                            </div>
+                          </div>
+
+                          <span
+                            className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-extrabold ${
+                              isCurrent
+                                ? 'bg-[#00D4FF] text-[#06121E]'
+                                : 'bg-white/10 text-slate-200'
+                            }`}
+                          >
+                            {isCurrent ? 'Playing now' : 'Switch'}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Stream Info Overlay */}
+      {showStreamInfo && (
+        <div
+          data-modal-root="true"
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowStreamInfo(false);
+          }}
+          className="fixed inset-0 z-30 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xl"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[82vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-cyan-400/35 bg-[#07101f]/92 shadow-2xl backdrop-blur-2xl"
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-6 py-4">
+              <div className="flex items-center gap-2.5">
+                <Activity className="h-5 w-5 text-[#00D4FF]" />
+                <h3 className="text-base font-extrabold text-white">Stream info</h3>
+              </div>
+              <SlantedPill
+                variant="secondary"
+                tabIndex={0}
+                data-focusable="true"
+                onClick={() => setShowStreamInfo(false)}
+                aria-label="Close Stream info"
+                className="px-2.5 py-1.5"
+              >
+                <X className="h-4 w-4" />
+              </SlantedPill>
+            </div>
+
+            <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+              {/* Left Tabs */}
+              <div className="flex w-full shrink-0 flex-row gap-2 border-b border-white/10 bg-black/25 p-4 md:w-48 md:flex-col md:border-b-0 md:border-r">
+                <SlantedPill
+                  tabIndex={0}
+                  data-focusable="true"
+                  active={streamInfoTab === 'stream'}
+                  variant={streamInfoTab === 'stream' ? 'primary' : 'secondary'}
+                  onClick={() => setStreamInfoTab('stream')}
+                  className="px-4 py-2 text-xs font-extrabold"
+                >
+                  <span>Stream</span>
+                </SlantedPill>
+                <SlantedPill
+                  tabIndex={0}
+                  data-focusable="true"
+                  active={streamInfoTab === 'report'}
+                  variant={streamInfoTab === 'report' ? 'primary' : 'secondary'}
+                  onClick={() => setStreamInfoTab('report')}
+                  className="px-4 py-2 text-xs font-extrabold"
+                >
+                  <span>Report card</span>
+                </SlantedPill>
+              </div>
+
+              {/* 3-Column Metrics Grid */}
+              <div className="flex-1 overflow-y-auto p-6">
+                {(() => {
+                  const v = videoRef.current;
+                  const liveRes =
+                    v && v.videoWidth > 0 && v.videoHeight > 0
+                      ? `${v.videoWidth}×${v.videoHeight}`
+                      : activeCandidate.resolution || '—';
+                  const playbackQual = v?.getVideoPlaybackQuality?.();
+                  const droppedFrames =
+                    playbackQual && typeof playbackQual.droppedVideoFrames === 'number'
+                      ? String(playbackQual.droppedVideoFrames)
+                      : '—';
+                  let bufferAhead = '—';
+                  if (v && v.buffered && v.buffered.length > 0) {
+                    const end = v.buffered.end(v.buffered.length - 1);
+                    bufferAhead = `${Math.max(0, end - v.currentTime).toFixed(1)}s`;
+                  }
+                  const activeAudioName =
+                    audioTracks.find((t) => t.id === activeAudio)?.name ||
+                    mediaContext?.preferredAudioLanguage ||
+                    '—';
+                  const activeSubName =
+                    externalSubs.find((s) => s.id === activeExtSubId)?.label ||
+                    subtitleTracks.find((s) => s.id === activeSub)?.name ||
+                    'Off';
+
+                  if (streamInfoTab === 'report') {
+                    return (
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                          <p className="text-[11px] font-extrabold uppercase text-[#38E8FF]">
+                            Playback Health
+                          </p>
+                          <p className="mt-2 text-2xl font-black text-white">
+                            {stallCount === 0 ? 'Optimal' : `${stallCount} Stall${stallCount === 1 ? '' : 's'}`}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-400">
+                            Auto hot-swap triggers if buffering exceeds 3s.
+                          </p>
+                        </div>
+                        <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                          <p className="text-[11px] font-extrabold uppercase text-[#38E8FF]">
+                            Probe Status
+                          </p>
+                          <p className="mt-2 text-2xl font-black text-white">
+                            {activeCandidate.probeVerified ? 'Verified' : 'Direct'}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-400">
+                            Throughput:{' '}
+                            {activeCandidate.throughputMbps
+                              ? `${activeCandidate.throughputMbps} Mbps`
+                              : '—'}
+                          </p>
+                        </div>
+                        <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                          <p className="text-[11px] font-extrabold uppercase text-[#38E8FF]">
+                            Failover Pool
+                          </p>
+                          <p className="mt-2 text-2xl font-black text-white">
+                            {Math.max(0, activeQueue.length - 1)} Backups
+                          </p>
+                          <p className="mt-1 text-xs text-slate-400">
+                            Ready in memory for instant switch.
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                      {/* Column 1: Source & Player Engine */}
+                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                        <h4 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-[#38E8FF]">
+                          Source & Player Engine
+                        </h4>
+                        <dl className="space-y-2 text-xs">
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Tier</dt>
+                            <dd className="font-bold text-white">{activeCandidate.tierGroup || '—'}</dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Node</dt>
+                            <dd className="truncate font-bold text-white">{activeCandidate.sourceName || '—'}</dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Container</dt>
+                            <dd className="font-bold text-white">{activeCandidate.container || '—'}</dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Engine</dt>
+                            <dd className="font-bold text-white">
+                              {hlsRef.current ? 'HLS.js' : 'HTML5 Video'}
+                            </dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Throughput</dt>
+                            <dd className="font-bold text-white">
+                              {activeCandidate.throughputMbps ? `${activeCandidate.throughputMbps} Mbps` : '—'}
+                            </dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Latency</dt>
+                            <dd className="font-bold text-white">
+                              {activeCandidate.latencyMs ? `${activeCandidate.latencyMs} ms` : '—'}
+                            </dd>
+                          </div>
+                        </dl>
+                      </div>
+
+                      {/* Column 2: Video */}
+                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                        <h4 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-[#38E8FF]">
+                          Video
+                        </h4>
+                        <dl className="space-y-2 text-xs">
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Resolution</dt>
+                            <dd className="font-bold text-white">{liveRes}</dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Quality Tier</dt>
+                            <dd className="font-bold text-white">{activeCandidate.qualityLabel || '—'}</dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Codec</dt>
+                            <dd className="font-bold text-white">{activeCandidate.codec || '—'}</dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Dynamic Range</dt>
+                            <dd className="font-bold text-white">{activeCandidate.dynamicRange || '—'}</dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Frame Rate</dt>
+                            <dd className="font-bold text-white">
+                              {activeCandidate.fps ? `${activeCandidate.fps} fps` : '—'}
+                            </dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Dropped Frames</dt>
+                            <dd className="font-bold text-white">{droppedFrames}</dd>
+                          </div>
+                        </dl>
+                      </div>
+
+                      {/* Column 3: Audio & Subtitle */}
+                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                        <h4 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-[#38E8FF]">
+                          Audio & Subtitle
+                        </h4>
+                        <dl className="space-y-2 text-xs">
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Format</dt>
+                            <dd className="font-bold text-white">{activeCandidate.audioFormat || '—'}</dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Audio Track</dt>
+                            <dd className="truncate font-bold text-white">{activeAudioName}</dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Language</dt>
+                            <dd className="font-bold text-white">{activeCandidate.language || '—'}</dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Subtitle</dt>
+                            <dd className="truncate font-bold text-white">{activeSubName}</dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">External Subs</dt>
+                            <dd className="font-bold text-white">
+                              {externalSubs.length > 0 ? String(externalSubs.length) : '—'}
+                            </dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Buffer Ahead</dt>
+                            <dd className="font-bold text-white">{bufferAhead}</dd>
+                          </div>
+                        </dl>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
           </div>
         </div>
       )}

@@ -392,3 +392,27 @@ textarea[data-tv-editing="true"]:focus {
   outline: none !important;
   caret-color: var(--omia-cyan-light);
 }
+
+@keyframes omiaEqBar {
+  0%, 100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.omia-eq-bar-1 {
+  transform-origin: bottom;
+  animation: omiaEqBar 0.72s ease-in-out infinite;
+}
+
+.omia-eq-bar-2 {
+  transform-origin: bottom;
+  animation: omiaEqBar 0.56s ease-in-out 0.18s infinite;
+}
+
+.omia-eq-bar-3 {
+  transform-origin: bottom;
+  animation: omiaEqBar 0.84s ease-in-out 0.34s infinite;
+}

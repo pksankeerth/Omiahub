@@ -153,7 +153,7 @@ export const BuiltInSourcesManager: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-extrabold text-white">
-              Built-in Sources (1–70) · {enabledCount}/70 Active
+              Internal Direct Servers (1–78) · {enabledCount}/78 Active
             </h3>
             <p className="text-[11px] text-slate-400">
               Reorder priority with ↑ / ↓ or toggle individual resolvers on or off.

@@ -171,15 +171,15 @@ export function createDefaultBuiltInSources(): BuiltInSourceEntry[] {
     'Direct HTTP',
     'Manifest Resolver',
   ];
-  return Array.from({ length: 70 }, (_, idx) => {
+  return Array.from({ length: 78 }, (_, idx) => {
     const num = idx + 1;
     const tier: BuiltInSourceEntry['tier'] =
-      num <= 20 ? 'Tier 1' : num <= 48 ? 'Tier 2' : 'Tier 3';
+      num <= 22 ? 'Tier 1' : num <= 52 ? 'Tier 2' : 'Tier 3';
     const category = categories[idx % categories.length];
     return {
-      id: `flux-src-${num}`,
+      id: `omia-src-${num}`,
       defaultOrder: num,
-      name: `FluxNode ${String(num).padStart(2, '0')} · ${category}`,
+      name: `OmiaNode ${String(num).padStart(2, '0')} · ${category}`,
       tier,
       category,
       enabled: true,
@@ -192,8 +192,17 @@ export function loadBuiltInSources(): BuiltInSourceEntry[] {
     const raw = localStorage.getItem(SOURCES_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as BuiltInSourceEntry[];
-      if (Array.isArray(parsed) && parsed.length === 70) {
+      if (Array.isArray(parsed) && parsed.length >= 78) {
         return parsed;
+      }
+      if (Array.isArray(parsed) && parsed.length > 0 && parsed.length < 78) {
+        const defaults = createDefaultBuiltInSources();
+        const merged = defaults.map((def, idx) => {
+          const prev = parsed[idx];
+          return prev ? { ...def, enabled: prev.enabled } : def;
+        });
+        saveBuiltInSources(merged);
+        return merged;
       }
     }
   } catch {

@@ -87,6 +87,16 @@ export interface StreamCandidate {
   fileSizeLabel: string;
   latencyMs: number;
   isHls: boolean;
+  tierGroup?: string;
+  providerId?: string;
+  throughputMbps?: number;
+  probeVerified?: boolean;
+  codec?: string;
+  container?: string;
+  dynamicRange?: string;
+  fps?: number;
+  resolution?: string;
+  language?: string;
 }
 
 export type GenreFilterMode = 'any' | 'and' | 'exclude';
@@ -203,4 +213,27 @@ export interface ReleaseNotification {
   publishedAt?: string;
   apkUrl?: string;
   isUpdateAvailable: boolean;
+}
+
+export type ExternalSourceKind = 'cookie_token' | 'api_key' | 'credential_url';
+
+export type ResolverPriorityOrder = 'external_first' | 'internal_first';
+
+export interface ExternalSourceSlot {
+  id: string;
+  name: string;
+  subtitle: string;
+  kind: ExternalSourceKind;
+  enabled: boolean;
+  tokenOrKey: string;
+  endpointUrl?: string;
+  username?: string;
+  verifyStatus?: 'idle' | 'verifying' | 'verified' | 'saved' | 'error';
+  verifyMessage?: string;
+  lastVerifiedAt?: number;
+}
+
+export interface ExternalSourcesState {
+  priorityOrder: ResolverPriorityOrder;
+  slots: ExternalSourceSlot[];
 }

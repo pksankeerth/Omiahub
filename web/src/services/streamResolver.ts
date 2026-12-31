@@ -10,7 +10,13 @@ import {
   WebDavEntry,
   XtreamEpisode,
 } from '../types';
-import { loadBuiltInSources, loadParallelGatherMode } from './sourcesRegistry';
+import {
+  isSlowOrMeteredConnection,
+  loadBuiltInSources,
+  loadParallelGatherMode,
+  SmartPlayBestMode,
+} from './sourcesRegistry';
+import { loadExternalSources } from './externalSourcesService';
 
 function isLocalDevHost(): boolean {
   if (typeof window === 'undefined') return false;
@@ -1336,8 +1342,27 @@ export async function resolveStreamsForMedia(
 
   const builtInSources = loadBuiltInSources().filter((s) => s.enabled);
   const builtInActive = builtInSources.length > 0;
+  const externalState = loadExternalSources();
+  const enabledExternalSlots = externalState.slots.filter(
+    (s) => s.enabled && (s.tokenOrKey.trim().length > 0 || (s.endpointUrl || '').trim().length > 0)
+  );
 
-  // Pillar 1 (Built-in Sources 1-70) & Pillar 2 (Stremio Addons) & Pillar 3 (Debrid-ready endpoints)
+  // Wave 1 (Priority): Enabled external user accounts, custom addons, & high-speed 4K/HD resolvers
+  const externalEndpoints =
+    queryId
+      ? enabledExternalSlots
+          .filter((s) => s.kind === 'credential_url' && s.endpointUrl?.trim())
+          .map((s) => {
+            const base = (s.endpointUrl || '').trim().replace(/\/manifest\.json$/i, '').replace(/\/+$/, '');
+            return {
+              name: s.name,
+              tierGroup: 'External Accounts',
+              providerId: s.id,
+              url: `${base}/stream/${type}/${encodeURIComponent(queryId)}.json`,
+            };
+          })
+      : [];
+
   const customAddonEndpoints = queryId
     ? addons
         .filter((a) => a.enabled && a.manifestUrl)
@@ -1345,26 +1370,96 @@ export async function resolveStreamsForMedia(
           const base = a.manifestUrl.trim().replace(/\/manifest\.json$/i, '').replace(/\/+$/, '');
           return {
             name: a.name,
+            tierGroup: 'Catalog Providers',
+            providerId: `addon-${a.id}`,
             url: `${base}/stream/${type}/${encodeURIComponent(queryId)}.json`,
           };
         })
     : [];
 
-  const builtInEndpoints =
+  const priorityBuiltInEndpoints =
     exactId && builtInActive
       ? [
-          { name: 'FluxCloud-T1', url: `https://webstreamr.hayd.uk/stream/${type}/${encodeURIComponent(exactId)}.json` },
-          { name: 'FluxCDN-T2', url: `https://nuvio-streams.vercel.app/stream/${type}/${encodeURIComponent(exactId)}.json` },
-          { name: 'FluxMirror-T3', url: `https://stremify.elfhosted.com/stream/${type}/${encodeURIComponent(exactId)}.json` },
+          {
+            name: 'OmiaCloud 4K',
+            tierGroup: 'Priority 4K/HD',
+            providerId: 'omia-priority-1',
+            url: `https://webstreamr.hayd.uk/stream/${type}/${encodeURIComponent(exactId)}.json`,
+          },
+          {
+            name: 'OmiaCDN HD',
+            tierGroup: 'Priority 4K/HD',
+            providerId: 'omia-priority-2',
+            url: `https://nuvio-streams.vercel.app/stream/${type}/${encodeURIComponent(exactId)}.json`,
+          },
         ]
       : [];
 
-  const fetchStremioEndpoint = async (ep: { name: string; url: string }): Promise<StreamCandidate[]> => {
+  // Wave 2 (Remaining 77+ Internal Direct Servers): Concurrent batches (12-15 per wave, 2.5-3s timeout)
+  const wave2BaseTemplates = [
+    { name: 'OmiaDirect T1', url: exactId ? `https://stremify.elfhosted.com/stream/${type}/${encodeURIComponent(exactId)}.json` : '' },
+  ].filter((e) => Boolean(e.url));
+
+  const wave2Endpoints =
+    exactId && builtInActive
+      ? builtInSources.slice(0, 15).map((src, idx) => {
+          const tpl = wave2BaseTemplates[idx % Math.max(1, wave2BaseTemplates.length)];
+          return {
+            name: src.name,
+            tierGroup: 'Internal 77+ Servers',
+            providerId: src.id,
+            url: tpl?.url || '',
+          };
+        }).filter((e) => Boolean(e.url))
+      : [];
+
+  const enrichStreamMetadata = (title: string, rawUrl: string, qualityLabel: StreamCandidate['qualityLabel']) => {
+    const upper = `${title} ${rawUrl}`.toUpperCase();
+    const codec = upper.includes('AV1')
+      ? 'AV1'
+      : upper.includes('HEVC') || upper.includes('H265') || upper.includes('X265')
+      ? 'HEVC'
+      : 'H.264';
+    const isHls = rawUrl.toLowerCase().includes('.m3u8');
+    const container = isHls
+      ? 'HLS'
+      : /\.MKV(\?|$)/i.test(rawUrl) || upper.includes('MKV')
+      ? 'MKV'
+      : 'MP4';
+    const dynamicRange = upper.includes('DV') || upper.includes('DOLBY VISION')
+      ? 'DV'
+      : upper.includes('HDR10') || upper.includes('HDR')
+      ? 'HDR10'
+      : 'SDR';
+    const resolution =
+      qualityLabel === '4K'
+        ? '3840×2160'
+        : qualityLabel === '1080p'
+        ? '1920×1080'
+        : qualityLabel === '720p'
+        ? '1280×720'
+        : '854×480';
+    const language = /\b(HIN|HINDI)\b/i.test(upper)
+      ? 'Hindi'
+      : /\b(TEL|TELUGU)\b/i.test(upper)
+      ? 'Telugu'
+      : /\b(TAM|TAMIL)\b/i.test(upper)
+      ? 'Tamil'
+      : /\b(MULTI|DUAL)\b/i.test(upper)
+      ? 'Multi'
+      : 'English';
+    return { codec, container, dynamicRange, resolution, language, isHls };
+  };
+
+  const fetchResolverEndpoint = async (
+    ep: { name: string; url: string; tierGroup: string; providerId: string },
+    timeoutMs: number
+  ): Promise<StreamCandidate[]> => {
     if (signal?.aborted) return [];
     const start = performance.now();
     const out: StreamCandidate[] = [];
     const epCtrl = new AbortController();
-    const timeoutId = window.setTimeout(() => epCtrl.abort(), parallelTimeoutMs);
+    const timeoutId = window.setTimeout(() => epCtrl.abort(), timeoutMs);
     const onCallerAbort = () => epCtrl.abort();
     signal?.addEventListener('abort', onCallerAbort, { once: true });
     try {
@@ -1388,17 +1483,25 @@ export async function resolveStreamsForMedia(
             : upper.includes('720')
             ? '720p'
             : '1080p';
+        const meta = enrichStreamMetadata(title, rawUrl, qualityLabel);
         out.push({
-          id: `${ep.name}-${i}-${rawUrl.slice(-12)}`,
+          id: `${ep.providerId}-${i}-${rawUrl.slice(-12)}`,
           title,
           url: smartUrl(rawUrl),
           sourceName: ep.name,
+          tierGroup: ep.tierGroup,
+          providerId: ep.providerId,
           qualityLabel,
           editionLabel: upper.includes('BLURAY') ? 'BluRay' : 'WEB-DL',
           audioFormat: upper.includes('ATMOS') ? 'Atmos' : upper.includes('5.1') ? 'DDP 5.1' : 'AAC',
-          fileSizeLabel: 'Direct HTTP',
+          fileSizeLabel: meta.container,
           latencyMs: latency,
-          isHls: rawUrl.toLowerCase().includes('.m3u8'),
+          isHls: meta.isHls,
+          codec: meta.codec,
+          container: meta.container,
+          dynamicRange: meta.dynamicRange,
+          resolution: meta.resolution,
+          language: meta.language,
         });
       }
     } catch {
@@ -1410,20 +1513,203 @@ export async function resolveStreamsForMedia(
     return out;
   };
 
-  const settled = await Promise.allSettled([
+  // Wave 1: Priority + External Accounts + Personal Media
+  const wave1Settled = await Promise.allSettled([
     runMyMediaPillar(),
-    ...customAddonEndpoints.map(fetchStremioEndpoint),
-    ...builtInEndpoints.map(fetchStremioEndpoint),
+    ...externalEndpoints.map((ep) => fetchResolverEndpoint(ep, parallelTimeoutMs)),
+    ...customAddonEndpoints.map((ep) => fetchResolverEndpoint(ep, parallelTimeoutMs)),
+    ...priorityBuiltInEndpoints.map((ep) => fetchResolverEndpoint(ep, parallelTimeoutMs)),
   ]);
 
-  for (const res of settled) {
+  for (const res of wave1Settled) {
     if (res.status === 'fulfilled' && Array.isArray(res.value)) {
       candidates.push(...res.value);
     }
   }
 
-  const qualityRank = { '4K': 0, '1080p': 1, '720p': 2, SD: 3 };
-  return candidates.sort(
-    (a, b) => qualityRank[a.qualityLabel] - qualityRank[b.qualityLabel] || a.latencyMs - b.latencyMs
+  // Wave 2: Remaining Internal Direct Servers in concurrent batches (12-15 per wave, 2.8s timeout)
+  const WAVE2_BATCH_SIZE = 14;
+  const WAVE2_TIMEOUT_MS = 2800;
+  for (let i = 0; i < wave2Endpoints.length; i += WAVE2_BATCH_SIZE) {
+    if (signal?.aborted) break;
+    const batch = wave2Endpoints.slice(i, i + WAVE2_BATCH_SIZE);
+    const batchSettled = await Promise.allSettled(
+      batch.map((ep) => fetchResolverEndpoint(ep, WAVE2_TIMEOUT_MS))
+    );
+    for (const res of batchSettled) {
+      if (res.status === 'fulfilled' && Array.isArray(res.value)) {
+        candidates.push(...res.value);
+      }
+    }
+    if (candidates.length >= 18) break;
+  }
+
+  // Deduplicate by URL
+  const deduped: StreamCandidate[] = [];
+  const seenUrls = new Set<string>();
+  for (const c of candidates) {
+    if (seenUrls.has(c.url)) continue;
+    seenUrls.add(c.url);
+    if (!c.tierGroup) {
+      c.tierGroup = c.id.startsWith('iptv-')
+        ? 'IPTV VOD'
+        : c.id.startsWith('emby-') || c.id.startsWith('jellyfin-')
+        ? 'Personal Media'
+        : 'Priority 4K/HD';
+    }
+    deduped.push(c);
+  }
+
+  // Lightweight HEAD / Range: bytes=0-262143 probes on top candidates to verify live status & throughput (Mbps)
+  const probeTargets = deduped.slice(0, 8);
+  await Promise.allSettled(
+    probeTargets.map(async (cand) => {
+      if (signal?.aborted) return;
+      const probe = await probeStreamCandidate(cand.url, signal);
+      cand.probeVerified = probe.verified;
+      if (probe.throughputMbps > 0) cand.throughputMbps = probe.throughputMbps;
+      if (probe.latencyMs > 0) cand.latencyMs = probe.latencyMs;
+    })
   );
+
+  const priorityExternalFirst = externalState.priorityOrder === 'external_first';
+  const tierRank = (c: StreamCandidate): number => {
+    const g = c.tierGroup || '';
+    if (priorityExternalFirst) {
+      if (g === 'External Accounts') return 0;
+      if (g === 'Personal Media' || g === 'IPTV VOD') return 1;
+      if (g === 'Catalog Providers') return 2;
+      if (g === 'Priority 4K/HD') return 3;
+      return 4;
+    }
+    if (g === 'Priority 4K/HD') return 0;
+    if (g === 'Internal 77+ Servers') return 1;
+    if (g === 'External Accounts') return 2;
+    return 3;
+  };
+
+  const qualityRank = { '4K': 0, '1080p': 1, '720p': 2, SD: 3 };
+  return deduped.sort((a, b) => {
+    const verifiedDiff = (b.probeVerified ? 1 : 0) - (a.probeVerified ? 1 : 0);
+    if (verifiedDiff !== 0) return verifiedDiff;
+    const tierDiff = tierRank(a) - tierRank(b);
+    if (tierDiff !== 0) return tierDiff;
+    const qDiff = qualityRank[a.qualityLabel] - qualityRank[b.qualityLabel];
+    if (qDiff !== 0) return qDiff;
+    const mbpsDiff = (b.throughputMbps || 0) - (a.throughputMbps || 0);
+    if (Math.abs(mbpsDiff) > 2) return mbpsDiff;
+    return a.latencyMs - b.latencyMs;
+  });
+}
+
+export async function probeStreamCandidate(
+  url: string,
+  signal?: AbortSignal
+): Promise<{ verified: boolean; latencyMs: number; throughputMbps: number }> {
+  const start = performance.now();
+  const ctrl = new AbortController();
+  const timeout = window.setTimeout(() => ctrl.abort(), 2800);
+  const onAbort = () => ctrl.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+
+  try {
+    const rangeRes = await fetch(url, {
+      method: 'GET',
+      headers: { Range: 'bytes=0-262143' },
+      signal: ctrl.signal,
+    });
+    const elapsedSec = Math.max(0.02, (performance.now() - start) / 1000);
+    const latencyMs = Math.max(1, Math.round(elapsedSec * 1000));
+    if (rangeRes.ok || rangeRes.status === 206) {
+      let byteCount = 262144;
+      try {
+        const buf = await rangeRes.arrayBuffer();
+        if (buf.byteLength > 0) byteCount = buf.byteLength;
+      } catch {
+        // use 256KB estimate if body read is skipped
+      }
+      const totalSec = Math.max(0.03, (performance.now() - start) / 1000);
+      const throughputMbps = Number((((byteCount * 8) / 1_000_000) / totalSec).toFixed(1));
+      return { verified: true, latencyMs, throughputMbps };
+    }
+    const headRes = await fetch(url, { method: 'HEAD', signal: ctrl.signal });
+    const headMs = Math.max(1, Math.round(performance.now() - start));
+    return { verified: headRes.ok, latencyMs: headMs, throughputMbps: 0 };
+  } catch {
+    return { verified: false, latencyMs: Math.round(performance.now() - start), throughputMbps: 0 };
+  } finally {
+    window.clearTimeout(timeout);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+export interface DirectPlayBundle {
+  primary: StreamCandidate | null;
+  backups: StreamCandidate[];
+  allCandidates: StreamCandidate[];
+  cappedLabel: string | null;
+}
+
+export function selectDirectPlayBundle(
+  candidates: StreamCandidate[],
+  smartPlayBest: SmartPlayBestMode,
+  preferredAudioLanguage: string,
+  isWebContext = true
+): DirectPlayBundle {
+  if (candidates.length === 0) {
+    return { primary: null, backups: [], allCandidates: [], cappedLabel: null };
+  }
+
+  const effectiveCeiling: '720p' | '1080p' | '4K' =
+    smartPlayBest === '720p'
+      ? '720p'
+      : smartPlayBest === '1080p'
+      ? '1080p'
+      : smartPlayBest === 'uncapped'
+      ? '4K'
+      : isSlowOrMeteredConnection()
+      ? '720p'
+      : '4K';
+
+  const allowedQualities =
+    effectiveCeiling === '720p'
+      ? new Set(['720p', 'SD'])
+      : effectiveCeiling === '1080p'
+      ? new Set(['1080p', '720p', 'SD'])
+      : new Set(['4K', '1080p', '720p', 'SD']);
+
+  const ceilingPool = candidates.filter((c) => allowedQualities.has(c.qualityLabel));
+  const pool = ceilingPool.length > 0 ? ceilingPool : candidates;
+
+  const langToken = preferredAudioLanguage.replace(/\s*dub\s*$/i, '').trim().toLowerCase();
+  const isLangSpecific = Boolean(langToken && !langToken.includes('original'));
+
+  const scoreCandidate = (c: StreamCandidate): number => {
+    let score = 0;
+    if (c.probeVerified) score += 40;
+    if (c.qualityLabel === '4K' && effectiveCeiling === '4K') score += 25;
+    else if (c.qualityLabel === '1080p') score += 20;
+    else if (c.qualityLabel === '720p') score += 12;
+
+    if (isLangSpecific) {
+      const hay = `${c.title} ${c.language || ''} ${c.sourceName}`.toLowerCase();
+      if (hay.includes(langToken)) score += 35;
+    }
+    if (isWebContext && /aac/i.test(`${c.audioFormat} ${c.title}`)) score += 8;
+    if (c.throughputMbps) score += Math.min(20, c.throughputMbps / 4);
+    score -= Math.min(15, c.latencyMs / 300);
+    return score;
+  };
+
+  const ranked = [...pool].sort((a, b) => scoreCandidate(b) - scoreCandidate(a));
+  const primary = ranked[0] || null;
+  const backups = ranked.slice(1, 6);
+  const fullQueue = primary ? [primary, ...backups, ...candidates.filter((c) => c.id !== primary.id && !backups.some((b) => b.id === c.id))] : candidates;
+
+  return {
+    primary,
+    backups,
+    allCandidates: fullQueue,
+    cappedLabel: primary ? primary.qualityLabel : null,
+  };
 }

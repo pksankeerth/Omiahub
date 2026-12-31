@@ -13,6 +13,7 @@ import {
   fetchXtreamSeriesInfo,
   fetchXtreamVodInfo,
   resolveStreamsForMedia,
+  selectDirectPlayBundle,
 } from '../services/streamResolver';
 import { EpisodeMeta, fetchSeriesEpisodes, normalizePosterUrl, resolveExternalImdbId } from '../services/catalogService';
 import { fetchRichMediaDetails, RichMediaDetails } from '../services/discoverFilter';
@@ -153,6 +154,8 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
   const [episodesBySeason, setEpisodesBySeason] = useState<Record<number, EpisodeMeta[]>>({});
   const [rich, setRich] = useState<RichMediaDetails | null>(null);
   const [showFilterModal, setShowFilterModal] = useState(false);
+  const [showSourcesPlayModal, setShowSourcesPlayModal] = useState(false);
+  const [sourcesTierFilter, setSourcesTierFilter] = useState<string>('All');
   const [streamFilters, setStreamFilters] = useState<StreamFilterState>(DEFAULT_STREAM_FILTERS);
   const [pendingPlay, setPendingPlay] = useState<{
     candidate: StreamCandidate;
@@ -299,6 +302,8 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
         e.preventDefault();
         if (pendingPlay) {
           setPendingPlay(null);
+        } else if (showSourcesPlayModal) {
+          setShowSourcesPlayModal(false);
         } else if (showFilterModal) {
           setShowFilterModal(false);
         } else {
@@ -394,8 +399,39 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
 
   const smartBest = useMemo(() => {
     const prefs = loadUiPrefs();
-    const isWebContext = prefs.playerEngine === 'web' || typeof (window as unknown as { FluxHubAndroid?: unknown }).FluxHubAndroid === 'undefined';
-    return resolveSmartBestCandidate(filteredCandidates, prefs.smartPlayBest, isWebContext);
+    const isWebContext =
+      prefs.playerEngine === 'web' ||
+      typeof (window as unknown as { FluxHubAndroid?: unknown }).FluxHubAndroid === 'undefined';
+    const bundle = selectDirectPlayBundle(
+      filteredCandidates,
+      prefs.smartPlayBest,
+      activePreferredLang,
+      isWebContext
+    );
+    if (bundle.primary) {
+      return {
+        candidate: bundle.primary,
+        queue: bundle.allCandidates,
+        cappedLabel: bundle.cappedLabel,
+      };
+    }
+    const fallback = resolveSmartBestCandidate(filteredCandidates, prefs.smartPlayBest, isWebContext);
+    return {
+      candidate: fallback.candidate,
+      queue: filteredCandidates,
+      cappedLabel: fallback.cappedLabel,
+    };
+  }, [filteredCandidates, activePreferredLang]);
+
+  const groupedByTier = useMemo(() => {
+    const groups = new Map<string, StreamCandidate[]>();
+    for (const cand of filteredCandidates) {
+      const key = cand.tierGroup || 'Priority 4K/HD';
+      const arr = groups.get(key) || [];
+      arr.push(cand);
+      groups.set(key, arr);
+    }
+    return Array.from(groups.entries());
   }, [filteredCandidates]);
 
   const similarTitles = useMemo(() => {
@@ -643,7 +679,7 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
               data-focusable="true"
               onClick={() => {
                 if (smartBest.candidate) {
-                  initiatePlayback(smartBest.candidate, filteredCandidates, true);
+                  initiatePlayback(smartBest.candidate, smartBest.queue, true);
                 } else {
                   firstSourceRef.current?.focus();
                 }
@@ -653,9 +689,9 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
               <Play className="h-4 w-4 fill-current" />
               <span>
                 {resolving
-                  ? 'Resolving best stream...'
+                  ? 'Resolving Direct Play...'
                   : smartBest.candidate
-                  ? `Play best (${smartBest.cappedLabel || smartBest.candidate.qualityLabel})`
+                  ? `Direct Play (${smartBest.cappedLabel || smartBest.candidate.qualityLabel})`
                   : 'No streams indexed yet'}
               </span>
             </SlantedPill>
@@ -664,11 +700,14 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
               variant="secondary"
               tabIndex={0}
               data-focusable="true"
-              onClick={() => firstSourceRef.current?.focus()}
+              onClick={() => {
+                setSourcesTierFilter('All');
+                setShowSourcesPlayModal(true);
+              }}
               className="px-5 py-3 text-xs"
             >
               <Server className="h-4 w-4 text-[#00D4FF]" />
-              <span>OmiaHub servers · {filteredCandidates.length}</span>
+              <span>Sources Play · {filteredCandidates.length}</span>
             </SlantedPill>
 
             {rich?.trailerUrl && (
@@ -1074,6 +1113,148 @@ export const DetailsModal: React.FC<DetailsModalProps> = ({
                   );
                 });
               })()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Filterable Sources Play Modal grouped by tier/provider */}
+      {showSourcesPlayModal && (
+        <div
+          data-modal-root="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+          onClick={() => setShowSourcesPlayModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-cyan-400/35 bg-[#081020] shadow-2xl"
+          >
+            {/* Sticky Header */}
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/10 px-6 py-4">
+              <div>
+                <h3 className="text-base font-extrabold text-white">Sources Play · Manual Picker</h3>
+                <p className="text-[11px] text-slate-400">
+                  All resolved streams grouped by tier & provider ({filteredCandidates.length} total)
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <SlantedPill
+                  variant="secondary"
+                  tabIndex={0}
+                  data-focusable="true"
+                  onClick={() => setShowFilterModal(true)}
+                  className="px-3 py-1.5 text-[11px] font-bold"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#00D4FF]" />
+                  <span>Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+                </SlantedPill>
+                <SlantedPill
+                  variant="secondary"
+                  tabIndex={0}
+                  data-focusable="true"
+                  onClick={() => setShowSourcesPlayModal(false)}
+                  aria-label="Close Sources Play"
+                  className="px-2.5 py-1.5"
+                >
+                  <X className="h-4 w-4" />
+                </SlantedPill>
+              </div>
+            </div>
+
+            {/* Tier Filter Pills */}
+            <div className="flex shrink-0 flex-wrap gap-2 border-b border-white/10 bg-black/20 px-6 py-3">
+              {['All', ...groupedByTier.map(([tier]) => tier)].map((tier) => (
+                <SlantedPill
+                  key={tier}
+                  tabIndex={0}
+                  data-focusable="true"
+                  active={sourcesTierFilter === tier}
+                  onClick={() => setSourcesTierFilter(tier)}
+                  className="px-3 py-1 text-[11px] font-bold"
+                >
+                  <span>{tier}</span>
+                </SlantedPill>
+              ))}
+            </div>
+
+            {/* Scrollable Body with Visible Cyan Scrollbar */}
+            <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
+              {groupedByTier
+                .filter(([tier]) => sourcesTierFilter === 'All' || tier === sourcesTierFilter)
+                .map(([tier, items]) => (
+                  <div key={tier} className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-[#38E8FF]">
+                        {tier}
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-400">
+                        {items.length} stream{items.length === 1 ? '' : 's'}
+                      </span>
+                    </div>
+
+                    <div className="space-y-2">
+                      {items.map((cand) => (
+                        <button
+                          key={`sp-${cand.id}`}
+                          type="button"
+                          tabIndex={0}
+                          data-focusable="true"
+                          onClick={() => {
+                            setShowSourcesPlayModal(false);
+                            initiatePlayback(cand, filteredCandidates, false);
+                          }}
+                          className="omia-card flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-bold text-white">{cand.title}</p>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                              <span className="rounded bg-[#00D4FF]/20 px-1.5 py-0.5 text-[#38E8FF]">
+                                {cand.qualityLabel}
+                              </span>
+                              {cand.container && (
+                                <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-200">
+                                  {cand.container}
+                                </span>
+                              )}
+                              {cand.dynamicRange && cand.dynamicRange !== 'SDR' && (
+                                <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-amber-300">
+                                  {cand.dynamicRange}
+                                </span>
+                              )}
+                              <span className="text-slate-300">{cand.sourceName}</span>
+                              <span className="text-slate-400">
+                                · {cand.audioFormat}
+                                {cand.throughputMbps ? ` · ${cand.throughputMbps} Mbps` : ` · ${cand.latencyMs}ms`}
+                              </span>
+                            </div>
+                          </div>
+                          <span className="shrink-0 rounded-full bg-[#00D4FF] px-3 py-1 text-[11px] font-extrabold text-[#06121E]">
+                            Play
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+
+              {filteredCandidates.length === 0 && (
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-6 text-center text-xs text-slate-300">
+                  No streams match your current filter. Adjust filters or check External Sources in Settings.
+                </div>
+              )}
+            </div>
+
+            {/* Sticky Footer */}
+            <div className="flex shrink-0 items-center justify-end gap-3 border-t border-white/10 bg-[#070d1a] px-6 py-3.5">
+              <SlantedPill
+                variant="secondary"
+                tabIndex={0}
+                data-focusable="true"
+                onClick={() => setShowSourcesPlayModal(false)}
+                className="px-5 py-2 text-xs"
+              >
+                <span>Close</span>
+              </SlantedPill>
             </div>
           </div>
         </div>
