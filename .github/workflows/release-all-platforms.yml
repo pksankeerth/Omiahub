@@ -2,8 +2,6 @@ name: OmiaHub Multi-Platform Release (Web + Android + TV)
 
 on:
   push:
-    branches:
-      - main
     tags:
       - 'web-v*'
       - 'v*'
