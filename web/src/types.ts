@@ -12,7 +12,19 @@ export type NavSection =
   | 'media_hub'
   | 'settings';
 
-export type OmAiScreenContext = 'HOME' | 'MOVIES' | 'SERIES' | 'ANIME' | 'PROVIDERS';
+export type OmAiScreenContext =
+  | 'HOME'
+  | 'MOVIES'
+  | 'SERIES'
+  | 'ANIME'
+  | 'PROVIDERS'
+  | 'SEARCH'
+  | 'DISCOVER'
+  | 'IPTV_VOD'
+  | 'MY_MEDIA'
+  | 'WATCHLIST'
+  | 'MEDIA_HUB'
+  | 'SETTINGS';
 
 export interface MultiSourceRatings {
   imdb?: string;

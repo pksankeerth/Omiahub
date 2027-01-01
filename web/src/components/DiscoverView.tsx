@@ -11,6 +11,7 @@ import {
   MultiDiscoverFilterState,
 } from '../services/discoverFilter';
 import { filterMediaForProfile, isRestrictedMode } from '../services/profileService';
+import { CompactFilterBar } from './CompactFilterBar';
 import { PosterCard } from './PosterCard';
 import { CurvedPanel, SlantedPill } from './SlantedUi';
 
@@ -245,8 +246,44 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         </SlantedPill>
       </div>
 
+      {/* Top Quick-Category Pills */}
+      <div className="flex max-w-full flex-wrap items-center gap-2">
+        {DISCOVER_QUICK_CATEGORIES.map((cat, idx) => {
+          const active = quickCategory === cat;
+          return (
+            <SlantedPill
+              key={cat}
+              tabIndex={0}
+              data-focusable="true"
+              data-initial-focus={idx === 0 ? 'true' : undefined}
+              active={active}
+              onClick={() => {
+                setQuickCategory(cat);
+                setVisibleLimit(60);
+              }}
+              className="px-3.5 py-1.5 text-xs font-bold"
+            >
+              <span>{cat}</span>
+            </SlantedPill>
+          );
+        })}
+      </div>
+
+      {/* Compact Filter Pills */}
+      <CompactFilterBar
+        filterState={filterState}
+        onFilterChange={onFilterChange}
+        showSource={false}
+        allowAdultGenres={allowAdultGenres}
+        onReset={() => {
+          setQuickCategory('Trending');
+          setMyLibrariesOnly(false);
+          setVisibleLimit(60);
+        }}
+      />
+
       {/* Cinema Poster Grid */}
-      <div className="flex-1 overflow-y-auto pb-12 pt-1">
+      <div className="flex-1 overflow-y-auto pb-12 pt-1 [overscroll-behavior:contain]">
         {loadingLive && pagedItems.length === 0 ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
             {Array.from({ length: 12 }).map((_, i) => (

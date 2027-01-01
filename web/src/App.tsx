@@ -61,6 +61,8 @@ import {
 import { LeftNavRail } from './components/LeftNavRail';
 import { GlobalTopBar, resolveScreenContext } from './components/GlobalTopBar';
 import { OmAiOverlay } from './components/OmAiOverlay';
+import { Sparkles } from 'lucide-react';
+import { maybeSpeakHomeWelcome } from './services/omAiVoiceService';
 import { CategoryCatalogView } from './components/CategoryCatalogView';
 import { HomeView } from './components/HomeView';
 import { DiscoverView } from './components/DiscoverView';
@@ -173,6 +175,7 @@ export function App() {
   } | null>(null);
 
   const firstPosterRef = useRef<HTMLButtonElement | null>(null);
+  const lastSyncedUidRef = useRef<string | null>(null);
 
   useEffect(() => {
     setProviderPrefs(loadProfileProviderPrefs(activeProfile.id));
@@ -308,20 +311,26 @@ export function App() {
   useEffect(() => {
     return observeAuth(async (user) => {
       setFirebaseUser(user);
-      if (user) {
-        const synced = await syncWithFirebase(
-          user,
-          activeProfile.watchlistIds,
-          servers,
-          iptvConfig,
-          stremioAddons,
-          debridConfigs
-        );
-        setServers(synced.servers);
-        setIptvConfig(synced.iptv);
-        setStremioAddons(synced.addons);
-        setDebridConfigs(synced.debrid);
+      if (!user) {
+        lastSyncedUidRef.current = null;
+        return;
       }
+      if (lastSyncedUidRef.current === user.uid) {
+        return;
+      }
+      lastSyncedUidRef.current = user.uid;
+      const synced = await syncWithFirebase(
+        user,
+        activeProfile.watchlistIds,
+        servers,
+        iptvConfig,
+        stremioAddons,
+        debridConfigs
+      );
+      setServers(synced.servers);
+      setIptvConfig(synced.iptv);
+      setStremioAddons(synced.addons);
+      setDebridConfigs(synced.debrid);
     });
   }, []);
 
@@ -336,6 +345,13 @@ export function App() {
       window.removeEventListener('keydown', onKey, true);
     };
   }, [showSplash]);
+
+  useEffect(() => {
+    if (showSplash || showProfileSwitcher) return;
+    if (activeSection === 'home' && activeProfile) {
+      maybeSpeakHomeWelcome(activeProfile.id, activeProfile.name);
+    }
+  }, [activeSection, activeProfile, showProfileSwitcher, showSplash]);
 
   useEffect(() => {
     if (showSplash) return;
@@ -973,6 +989,15 @@ export function App() {
               saveLocalSmtp(cfg);
             }}
             onOpenProfiles={() => setShowProfileSwitcher(true)}
+            onUpdateActiveProfileAudioLanguage={(lang) => {
+              const nextProfiles = profiles.map((p) =>
+                p.id === activeProfile.id
+                  ? { ...p, preferredAudioLanguage: lang, updatedAt: Date.now() }
+                  : p
+              );
+              setProfiles(nextProfiles);
+              saveProfiles(nextProfiles);
+            }}
             onApplyImportedConfig={handleApplyImportedConfig}
             onReceiveTvSetup={handleReceiveTvSetup}
             onNotify={(msg) => setToastMessage(msg)}
@@ -998,12 +1023,106 @@ export function App() {
 
       <StatusToast message={toastMessage} />
 
+      {/* Root-level Global OM AI Trigger when GlobalTopBar is hidden (Settings) or modal is open */}
+      {(activeSection === 'settings' || Boolean(selectedMedia)) && !omAiOpen && (
+        <div className="fixed right-5 top-3 z-[60]">
+          <SlantedPill
+            variant="primary"
+            tabIndex={0}
+            data-focusable="true"
+            data-om-ai-global-trigger="true"
+            onClick={() => {
+              omAiPrevFocusRef.current = document.activeElement as HTMLElement | null;
+              setOmAiOpen(true);
+            }}
+            className="px-4 py-1.5 text-xs font-black shadow-[0_0_24px_rgba(0,212,255,0.4)]"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>✦ OM AI</span>
+          </SlantedPill>
+        </div>
+      )}
+
       {omAiOpen && (
         <OmAiOverlay
           screenContext={resolveScreenContext(activeSection)}
           activeProfile={activeProfile}
           allowAdult={!isRestrictedMode(activeProfile, pinUnlocked)}
           localCatalog={crossSourceCatalog}
+          onNavigateTo={(screen) => {
+            setSelectedMedia(null);
+            setActiveSection(screen);
+          }}
+          onOpenSettingsPane={(pane) => {
+            setSelectedMedia(null);
+            setSettingsTab(pane);
+            setActiveSection('settings');
+          }}
+          onSearchAndOpen={(query, category) => {
+            const qLower = query.toLowerCase();
+            const match = crossSourceCatalog.find(
+              (m) =>
+                m.title.toLowerCase().includes(qLower) &&
+                (category === 'all' ||
+                  category === 'actors' ||
+                  (category === 'movies' && !m.isSeries) ||
+                  ((category === 'series' || category === 'shows') && m.isSeries))
+            );
+            if (match) {
+              setOmAiOpen(false);
+              setSelectedMedia(match);
+              return `Opened ${match.title}.`;
+            }
+            setOmAiOpen(false);
+            setActiveSection(category === 'live_sports' ? 'iptv_vod' : 'search');
+            return `Opened ${category === 'live_sports' ? 'IPTV Live TV' : 'Search'} for "${query}".`;
+          }}
+          onManageProvider={(action, name, priority) => {
+            const cleanName = name.trim();
+            if (action === 'add' && cleanName.startsWith('http')) {
+              if (!stremioAddons.some((a) => a.manifestUrl === cleanName)) {
+                handleSaveAddons([
+                  ...stremioAddons,
+                  {
+                    id: `addon-${Date.now()}`,
+                    name: 'OM AI Added Provider',
+                    manifestUrl: cleanName,
+                    enabled: true,
+                  },
+                ]);
+                return `Added provider ${cleanName}.`;
+              }
+              return `Provider ${cleanName} is already configured.`;
+            }
+            if (action === 'remove' && cleanName) {
+              const next = stremioAddons.filter(
+                (a) =>
+                  !a.name.toLowerCase().includes(cleanName.toLowerCase()) &&
+                  !a.manifestUrl.toLowerCase().includes(cleanName.toLowerCase())
+              );
+              if (next.length !== stremioAddons.length) {
+                handleSaveAddons(next);
+                return `Removed provider matching "${cleanName}".`;
+              }
+            }
+            if (action === 'reorder' && cleanName && typeof priority === 'number') {
+              const idx = stremioAddons.findIndex((a) =>
+                a.name.toLowerCase().includes(cleanName.toLowerCase())
+              );
+              if (idx >= 0) {
+                const copy = [...stremioAddons];
+                const [moved] = copy.splice(idx, 1);
+                const target = Math.max(0, Math.min(copy.length, priority - 1));
+                copy.splice(target, 0, moved);
+                handleSaveAddons(copy);
+                return `Moved ${moved.name} to priority #${target + 1}.`;
+              }
+            }
+            setOmAiOpen(false);
+            setSettingsTab('sources');
+            setActiveSection('settings');
+            return `Opened Sources settings to ${action} "${cleanName}".`;
+          }}
           onSelectMedia={(item, preferredLang) => {
             setOmAiOpen(false);
             setOmAiAudioOverride(preferredLang);
@@ -1016,13 +1135,14 @@ export function App() {
               const candidates = await resolveStreamsForMedia(
                 item,
                 servers,
-                iptvConfig,
-                stremioAddons,
-                debridConfigs
+                stremioAddons
               );
+              const targetAudio =
+                preferredLang || activeProfile.preferredAudioLanguage || 'Original Audio';
               const bundle = selectDirectPlayBundle(
                 candidates,
-                loadUiPrefs().smartPlayBestMode
+                loadUiPrefs().smartPlayBest,
+                targetAudio
               );
               const chosen = bundle.primary || candidates[0];
               if (!chosen) {

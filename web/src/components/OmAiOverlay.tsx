@@ -1,29 +1,42 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Compass,
+  KeyRound,
   Mic,
   Play,
   RefreshCw,
   Search,
   Sparkles,
+  Volume2,
+  VolumeX,
   Wand2,
   X,
 } from 'lucide-react';
 import {
   FloxProfile,
   MediaItem,
+  NavSection,
   OmAiScreenContext,
 } from '../types';
 import {
   buildGuidedQuestions,
   computeMultiSourceRatings,
   extractOmAiConstraints,
+  getOmAiLlmKey,
   getTopTasteSummary,
   loadOmAiTasteProfile,
   OmAiConstraints,
   recordOmAiSignal,
   runOmAiDiscovery,
 } from '../services/omAiService';
+import {
+  OmAiSearchCategory,
+  OmAiSettingsPane,
+  OmAiToolExecutionLog,
+  resolveSettingHelp,
+  runOmAiAgentTurn,
+} from '../services/omAiAgentService';
+import { speakOmAi, stopOmAiSpeaking } from '../services/omAiVoiceService';
 import { SlantedPill } from './SlantedUi';
 import { normalizePosterUrl } from '../services/catalogService';
 
@@ -34,6 +47,14 @@ interface OmAiOverlayProps {
   localCatalog: MediaItem[];
   onSelectMedia: (item: MediaItem, preferredAudioLanguage?: string) => void;
   onSurprisePlay: (item: MediaItem, preferredAudioLanguage?: string) => void;
+  onNavigateTo?: (screen: NavSection) => void;
+  onSearchAndOpen?: (query: string, category: OmAiSearchCategory) => string;
+  onManageProvider?: (
+    action: 'add' | 'remove' | 'reorder',
+    name: string,
+    priority?: number
+  ) => string;
+  onOpenSettingsPane?: (pane: OmAiSettingsPane) => void;
   onClose: () => void;
 }
 
@@ -43,6 +64,13 @@ const CONTEXT_BADGE: Record<OmAiScreenContext, string> = {
   SERIES: 'Series Mode',
   ANIME: 'Anime Mode',
   PROVIDERS: 'Providers Mode',
+  SEARCH: 'Search Mode',
+  DISCOVER: 'Discover Mode',
+  IPTV_VOD: 'IPTV Mode',
+  MY_MEDIA: 'My Media Mode',
+  WATCHLIST: 'Watchlist Mode',
+  MEDIA_HUB: 'Media Hub Mode',
+  SETTINGS: 'Settings Helper',
 };
 
 const PIVOT_GENRES = ['Sci-Fi', 'Thriller', 'Mystery', 'Comedy', 'Action', 'Fantasy', 'Crime'];
@@ -54,11 +82,19 @@ export const OmAiOverlay: React.FC<OmAiOverlayProps> = ({
   localCatalog,
   onSelectMedia,
   onSurprisePlay,
+  onNavigateTo,
+  onSearchAndOpen,
+  onManageProvider,
+  onOpenSettingsPane,
   onClose,
 }) => {
   const [prompt, setPrompt] = useState('');
-  const [voiceState, setVoiceState] = useState<'idle' | 'listening' | 'processing'>('idle');
+  const [voiceState, setVoiceState] = useState<'idle' | 'listening' | 'processing' | 'speaking'>('idle');
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [ttsMuted, setTtsMuted] = useState(false);
+  const [agentReply, setAgentReply] = useState<string | null>(null);
+  const [agentNeedsKey, setAgentNeedsKey] = useState<boolean>(() => !getOmAiLlmKey());
+  const [agentToolLogs, setAgentToolLogs] = useState<OmAiToolExecutionLog[]>([]);
   const [constraints, setConstraints] = useState<OmAiConstraints>(() =>
     extractOmAiConstraints('', screenContext)
   );
@@ -78,7 +114,10 @@ export const OmAiOverlay: React.FC<OmAiOverlayProps> = ({
 
   useEffect(() => {
     const t = window.setTimeout(() => voiceBtnRef.current?.focus(), 40);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      stopOmAiSpeaking();
+    };
   }, []);
 
   useEffect(() => {
@@ -130,13 +169,99 @@ export const OmAiOverlay: React.FC<OmAiOverlayProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screenContext]);
 
+  const sayReply = useCallback(
+    async (text: string) => {
+      if (ttsMuted || !text.trim()) return;
+      setVoiceState('speaking');
+      try {
+        await speakOmAi(text);
+      } finally {
+        setVoiceState((prev) => (prev === 'speaking' ? 'idle' : prev));
+      }
+    },
+    [ttsMuted]
+  );
+
   const handleSubmitPrompt = useCallback(
-    (rawText?: string) => {
+    (rawText?: string, viaVoice = false) => {
       const text = (rawText ?? prompt).trim();
       const parsed = extractOmAiConstraints(text, screenContext);
       void executeDiscovery(parsed, text || undefined);
+
+      if (!text) return;
+
+      const hasKey = Boolean(getOmAiLlmKey());
+      setAgentNeedsKey(!hasKey);
+
+      if (!hasKey) {
+        const msg =
+          'Add your Gemini API key in Settings → Playback → OM AI Voice & Gemini Key to unlock live voice reasoning and tool actions.';
+        setAgentReply(msg);
+        setAgentToolLogs([]);
+        if (viaVoice) void sayReply('Please add your Gemini API key in Settings to use voice commands.');
+        return;
+      }
+
+      setVoiceState('processing');
+      setAgentToolLogs([]);
+      void runOmAiAgentTurn({
+        userMessage: text,
+        screenContext,
+        activeProfileName: activeProfile.name,
+        handlers: {
+          navigate_to: (screen) => {
+            if (onNavigateTo) {
+              onClose();
+              onNavigateTo(screen);
+              return `Navigated to ${screen}.`;
+            }
+            return `Ready to navigate to ${screen}.`;
+          },
+          search_and_open: (q, category) => {
+            if (onSearchAndOpen) {
+              return onSearchAndOpen(q, category);
+            }
+            const nextC = extractOmAiConstraints(q, screenContext);
+            void executeDiscovery(nextC, q);
+            return `Searching ${category} for ${q}.`;
+          },
+          manage_provider: (action, name, priority) => {
+            if (onManageProvider) {
+              return onManageProvider(action, name, priority);
+            }
+            return `Provider action "${action}" for "${name}" noted. Open Settings → Sources to manage providers.`;
+          },
+          help_with_setting: (question) => {
+            const help = resolveSettingHelp(question);
+            if (onOpenSettingsPane && help.pane) {
+              onClose();
+              onOpenSettingsPane(help.pane);
+            }
+            return help;
+          },
+        },
+      }).then((resp) => {
+        setAgentNeedsKey(Boolean(resp.needsApiKey));
+        setAgentReply(resp.replyText);
+        setAgentToolLogs(resp.toolLogs);
+        setVoiceState('idle');
+        if (resp.spokenConfirmation) {
+          void sayReply(resp.spokenConfirmation);
+        }
+      });
     },
-    [executeDiscovery, prompt, screenContext]
+    [
+      activeProfile.name,
+      executeDiscovery,
+      onClose,
+      onManageProvider,
+      onNavigateTo,
+      onOpenSettingsPane,
+      onSearchAndOpen,
+      prompt,
+      sayReply,
+      screenContext,
+    ]
   );
 
   // Wire Android native SpeechRecognizer callbacks
@@ -150,7 +275,7 @@ export const OmAiOverlay: React.FC<OmAiOverlayProps> = ({
       setVoiceState('idle');
       setVoiceError(null);
       setPrompt(transcript);
-      handleSubmitPrompt(transcript);
+      handleSubmitPrompt(transcript, true);
     };
     win.__omAiVoiceError = (msg: string) => {
       setVoiceState('idle');
@@ -214,7 +339,7 @@ export const OmAiOverlay: React.FC<OmAiOverlayProps> = ({
           setVoiceState('idle');
           if (transcript) {
             setPrompt(transcript);
-            handleSubmitPrompt(transcript);
+            handleSubmitPrompt(transcript, true);
           }
         };
         rec.onerror = (ev) => {
@@ -276,7 +401,7 @@ export const OmAiOverlay: React.FC<OmAiOverlayProps> = ({
   return (
     <div
       data-modal-root="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
     >
       <div className="omia-modal flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-[#00D4FF]/35 bg-[#070B14]/95 shadow-[0_0_60px_rgba(0,212,255,0.2)]">
         {/* Sticky Header */}
@@ -298,16 +423,37 @@ export const OmAiOverlay: React.FC<OmAiOverlayProps> = ({
             </div>
           </div>
 
-          <SlantedPill
-            variant="secondary"
-            tabIndex={0}
-            data-focusable="true"
-            onClick={onClose}
-            className="px-3.5 py-1.5 text-xs"
-          >
-            <X className="h-3.5 w-3.5" />
-            <span>Back</span>
-          </SlantedPill>
+          <div className="flex items-center gap-2">
+            <SlantedPill
+              variant="secondary"
+              tabIndex={0}
+              data-focusable="true"
+              onClick={() => {
+                const next = !ttsMuted;
+                setTtsMuted(next);
+                if (next) stopOmAiSpeaking();
+              }}
+              aria-label={ttsMuted ? 'Unmute voice output' : 'Mute voice output'}
+              className="px-3 py-1.5 text-xs"
+            >
+              {ttsMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+              <span>{ttsMuted ? 'Muted' : 'TTS On'}</span>
+            </SlantedPill>
+
+            <SlantedPill
+              variant="secondary"
+              tabIndex={0}
+              data-focusable="true"
+              onClick={() => {
+                stopOmAiSpeaking();
+                onClose();
+              }}
+              className="px-3.5 py-1.5 text-xs"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>Back</span>
+            </SlantedPill>
+          </div>
         </div>
 
         {/* Scrollable Body */}
@@ -380,8 +526,10 @@ export const OmAiOverlay: React.FC<OmAiOverlayProps> = ({
               </div>
               <span className="text-xs font-bold text-[#38E8FF]">
                 {voiceState === 'listening'
-                  ? 'Speak your mood, genre, year, or language...'
-                  : 'Understanding your request...'}
+                  ? 'Listening — speak your mood, command, or search...'
+                  : voiceState === 'speaking'
+                    ? 'Speaking response...'
+                    : 'Thinking with Gemini...'}
               </span>
             </div>
           )}
@@ -389,6 +537,52 @@ export const OmAiOverlay: React.FC<OmAiOverlayProps> = ({
           {voiceError && (
             <p className="mt-2 text-xs font-semibold text-amber-300">{voiceError}</p>
           )}
+
+          {/* Missing Gemini Key Notice OR Live Agent Response */}
+          {agentNeedsKey ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
+              <div className="flex items-start gap-2.5">
+                <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                <div>
+                  <p className="font-extrabold text-white">Gemini API Key Not Configured</p>
+                  <p className="mt-0.5 text-[11px] text-amber-100/90">
+                    Add your Gemini API key in Settings → Playback to unlock live Om AI voice conversations and tool actions (navigate, search, providers, help).
+                  </p>
+                </div>
+              </div>
+              {onOpenSettingsPane && (
+                <SlantedPill
+                  variant="primary"
+                  tabIndex={0}
+                  data-focusable="true"
+                  onClick={() => {
+                    onClose();
+                    onOpenSettingsPane('playback');
+                  }}
+                  className="px-3.5 py-1.5 text-[11px] font-extrabold"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>Open Settings</span>
+                </SlantedPill>
+              )}
+            </div>
+          ) : agentReply ? (
+            <div className="mt-3 rounded-2xl border border-[#00D4FF]/35 bg-[#00D4FF]/10 px-4 py-3 text-xs text-slate-100">
+              <p className="font-semibold text-white">{agentReply}</p>
+              {agentToolLogs.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {agentToolLogs.map((log, idx) => (
+                    <span
+                      key={idx}
+                      className="rounded-full border border-[#00D4FF]/30 bg-black/30 px-2.5 py-0.5 text-[10px] font-bold text-[#38E8FF]"
+                    >
+                      {log.name} → {log.result}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
 
           {/* For Your Vibe + Mood Pivot + Surprise Me */}
           <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">

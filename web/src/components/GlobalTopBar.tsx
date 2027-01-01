@@ -25,6 +25,13 @@ export function resolveScreenContext(section: NavSection): OmAiScreenContext {
   if (section === 'series') return 'SERIES';
   if (section === 'anime') return 'ANIME';
   if (section === 'providers') return 'PROVIDERS';
+  if (section === 'search') return 'SEARCH';
+  if (section === 'discover') return 'DISCOVER';
+  if (section === 'iptv_vod') return 'IPTV_VOD';
+  if (section === 'my_media') return 'MY_MEDIA';
+  if (section === 'watchlist') return 'WATCHLIST';
+  if (section === 'media_hub') return 'MEDIA_HUB';
+  if (section === 'settings') return 'SETTINGS';
   return 'HOME';
 }
 

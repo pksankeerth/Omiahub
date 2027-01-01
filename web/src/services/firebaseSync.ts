@@ -27,6 +27,113 @@ export interface FirebaseUser {
   uid: string;
   email: string;
   idToken: string;
+  refreshToken?: string;
+  expiresAt?: number;
+}
+
+const TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000;
+let inFlightRefreshPromise: Promise<FirebaseUser> | null = null;
+
+function decodeJwtExpMs(token: string): number | undefined {
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return undefined;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded)) as { exp?: number };
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function refreshFirebaseIdToken(user: FirebaseUser): Promise<FirebaseUser> {
+  if (!user.refreshToken) {
+    throw new Error('Session expired (HTTP 401). Please Sign In again.');
+  }
+  if (inFlightRefreshPromise) {
+    return inFlightRefreshPromise;
+  }
+  inFlightRefreshPromise = (async () => {
+    const res = await fetch(
+      `https://securetoken.googleapis.com/v1/token?key=${FIREBASE_API_KEY}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'refresh_token',
+          refresh_token: user.refreshToken!,
+        }).toString(),
+      }
+    );
+    if (!res.ok) {
+      throw new Error('Session expired (HTTP 401). Please Sign In again.');
+    }
+    const data = (await res.json()) as {
+      id_token?: string;
+      refresh_token?: string;
+      expires_in?: string;
+      user_id?: string;
+    };
+    if (!data.id_token) {
+      throw new Error('Session expired (HTTP 401). Please Sign In again.');
+    }
+    const ttlMs = (Number(data.expires_in) || 3600) * 1000;
+    const refreshed: FirebaseUser = {
+      uid: String(data.user_id || user.uid),
+      email: user.email,
+      idToken: String(data.id_token),
+      refreshToken: String(data.refresh_token || user.refreshToken),
+      expiresAt: Date.now() + ttlMs,
+    };
+    setStoredUser(refreshed);
+    return refreshed;
+  })();
+  try {
+    return await inFlightRefreshPromise;
+  } finally {
+    inFlightRefreshPromise = null;
+  }
+}
+
+async function ensureFreshUserToken(user: FirebaseUser, force = false): Promise<FirebaseUser> {
+  const stored = getStoredUser();
+  const current = stored && stored.uid === user.uid ? stored : user;
+  const expiresAt = current.expiresAt ?? decodeJwtExpMs(current.idToken);
+  const needsRefresh =
+    force || !expiresAt || Date.now() >= expiresAt - TOKEN_REFRESH_BUFFER_MS;
+  if (needsRefresh && current.refreshToken) {
+    try {
+      return await refreshFirebaseIdToken(current);
+    } catch {
+      if (force) throw new Error('Session expired (HTTP 401). Please Sign In again.');
+      return current;
+    }
+  }
+  return current;
+}
+
+async function vaultFetchWithAuth(
+  user: FirebaseUser,
+  url: string,
+  init: RequestInit = {}
+): Promise<{ res: Response; user: FirebaseUser }> {
+  let activeUser = await ensureFreshUserToken(user, false);
+  const makeHeaders = (tok: string): Record<string, string> => ({
+    ...((init.headers as Record<string, string>) || {}),
+    Authorization: `Bearer ${tok}`,
+  });
+
+  let res = await fetch(url, { ...init, headers: makeHeaders(activeUser.idToken) });
+  if (res.status === 401 && activeUser.refreshToken) {
+    try {
+      activeUser = await refreshFirebaseIdToken(activeUser);
+      res = await fetch(url, { ...init, headers: makeHeaders(activeUser.idToken) });
+    } catch {
+      // leave original 401 response so caller raises clear session expired error
+    }
+  }
+  return { res, user: activeUser };
 }
 
 const authListeners = new Set<(user: FirebaseUser | null) => void>();
@@ -177,10 +284,13 @@ export async function firebaseSignIn(email: string, password: string): Promise<F
   if (!res.ok) {
     throw new Error(data?.error?.message || 'Sign-in failed');
   }
+  const ttlMs = (Number(data.expiresIn) || 3600) * 1000;
   const user: FirebaseUser = {
     uid: String(data.localId),
     email: String(data.email || email.trim()),
     idToken: String(data.idToken),
+    refreshToken: data.refreshToken ? String(data.refreshToken) : undefined,
+    expiresAt: Date.now() + ttlMs,
   };
   setStoredUser(user);
   return user;
@@ -199,10 +309,13 @@ export async function firebaseSignUp(email: string, password: string): Promise<F
   if (!res.ok) {
     throw new Error(data?.error?.message || 'Account creation failed');
   }
+  const ttlMs = (Number(data.expiresIn) || 3600) * 1000;
   const user: FirebaseUser = {
     uid: String(data.localId),
     email: String(data.email || email.trim()),
     idToken: String(data.idToken),
+    refreshToken: data.refreshToken ? String(data.refreshToken) : undefined,
+    expiresAt: Date.now() + ttlMs,
   };
   setStoredUser(user);
   return user;
@@ -455,11 +568,16 @@ export async function syncWithFirebase(
   let mergedDebrid = { ...localDebrid };
 
   try {
-    const headers = { Authorization: `Bearer ${user.idToken}` };
-    const [appRes, sharedRes] = await Promise.all([
-      fetch(`${FIRESTORE_BASE}/users/${user.uid}/apps/fluxhub`, { headers }),
-      fetch(`${FIRESTORE_BASE}/users/${user.uid}/shared_connections/default`, { headers }),
+    const activeUser = await ensureFreshUserToken(user, false);
+    const [appOut, sharedOut] = await Promise.all([
+      vaultFetchWithAuth(activeUser, `${FIRESTORE_BASE}/users/${activeUser.uid}/apps/fluxhub`),
+      vaultFetchWithAuth(
+        activeUser,
+        `${FIRESTORE_BASE}/users/${activeUser.uid}/shared_connections/default`
+      ),
     ]);
+    const appRes = appOut.res;
+    const sharedRes = sharedOut.res;
 
     if (appRes.ok) {
       const appJson = await appRes.json();
@@ -561,13 +679,13 @@ export async function pushToFirebase(
 
   const masterConfigJson = exportMasterConfigJson(servers, iptv, addons, debrid);
 
+  const freshUser = await ensureFreshUserToken(user, false);
   const headers = {
     'Content-Type': 'application/json',
-    Authorization: `Bearer ${user.idToken}`,
   };
 
   await Promise.all([
-    fetch(`${FIRESTORE_BASE}/users/${user.uid}/apps/fluxhub`, {
+    vaultFetchWithAuth(freshUser, `${FIRESTORE_BASE}/users/${freshUser.uid}/apps/fluxhub`, {
       method: 'PATCH',
       headers,
       body: JSON.stringify({
@@ -577,19 +695,23 @@ export async function pushToFirebase(
         },
       }),
     }),
-    fetch(`${FIRESTORE_BASE}/users/${user.uid}/shared_connections/default`, {
-      method: 'PATCH',
-      headers,
-      body: JSON.stringify({
-        fields: {
-          mediaServers: toFirestoreValue(mediaServers),
-          iptvPlaylists: toFirestoreValue(iptvPlaylists),
-          debrid: toFirestoreValue(debridMap),
-          masterConfigJson: toFirestoreValue(masterConfigJson),
-          updatedAt: toFirestoreValue(Date.now()),
-        },
-      }),
-    }),
+    vaultFetchWithAuth(
+      freshUser,
+      `${FIRESTORE_BASE}/users/${freshUser.uid}/shared_connections/default`,
+      {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          fields: {
+            mediaServers: toFirestoreValue(mediaServers),
+            iptvPlaylists: toFirestoreValue(iptvPlaylists),
+            debrid: toFirestoreValue(debridMap),
+            masterConfigJson: toFirestoreValue(masterConfigJson),
+            updatedAt: toFirestoreValue(Date.now()),
+          },
+        }),
+      }
+    ),
   ]);
 }
 
@@ -752,21 +874,24 @@ export async function pushUserVault(params: {
     params.addons,
     params.debrid
   );
-  const res = await fetch(`${FIRESTORE_BASE}/users/${params.user.uid}/vault/default`, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${params.user.idToken}`,
-    },
-    body: JSON.stringify({
-      fields: {
-        profilesJson: toFirestoreValue(JSON.stringify(params.profiles)),
-        activeProfileId: toFirestoreValue(params.activeProfileId),
-        masterConfigJson: toFirestoreValue(masterConfigJson),
-        updatedAt: toFirestoreValue(Date.now()),
+  const { res } = await vaultFetchWithAuth(
+    params.user,
+    `${FIRESTORE_BASE}/users/${params.user.uid}/vault/default`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
       },
-    }),
-  });
+      body: JSON.stringify({
+        fields: {
+          profilesJson: toFirestoreValue(JSON.stringify(params.profiles)),
+          activeProfileId: toFirestoreValue(params.activeProfileId),
+          masterConfigJson: toFirestoreValue(masterConfigJson),
+          updatedAt: toFirestoreValue(Date.now()),
+        },
+      }),
+    }
+  );
   if (res.status === 401) {
     throw new Error('Session expired (HTTP 401). Please Sign In again.');
   }
@@ -858,11 +983,10 @@ function emptyDebridMap(): Record<DebridServiceId, DebridConfig> {
 export async function peekUserVaultSummary(
   user: FirebaseUser
 ): Promise<VaultSummary & { exists: boolean }> {
-  const res = await fetch(`${FIRESTORE_BASE}/users/${user.uid}/vault/default`, {
-    headers: {
-      Authorization: `Bearer ${user.idToken}`,
-    },
-  });
+  const { res } = await vaultFetchWithAuth(
+    user,
+    `${FIRESTORE_BASE}/users/${user.uid}/vault/default`
+  );
   if (res.status === 401) {
     throw new Error('Session expired (HTTP 401). Please Sign In again.');
   }
@@ -923,11 +1047,10 @@ export async function pullUserVault(params: {
   isEmpty: boolean;
   summary: VaultSummary;
 }> {
-  const res = await fetch(`${FIRESTORE_BASE}/users/${params.user.uid}/vault/default`, {
-    headers: {
-      Authorization: `Bearer ${params.user.idToken}`,
-    },
-  });
+  const { res } = await vaultFetchWithAuth(
+    params.user,
+    `${FIRESTORE_BASE}/users/${params.user.uid}/vault/default`
+  );
   if (res.status === 401) {
     throw new Error('Session expired (HTTP 401). Please Sign In again.');
   }

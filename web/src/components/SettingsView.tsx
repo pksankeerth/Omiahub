@@ -5,6 +5,11 @@ import { DevicesBackupPane } from './DevicesBackupPane';
 import { BuiltInSourcesManager } from './BuiltInSourcesManager';
 import { ExternalSourcesManager } from './ExternalSourcesManager';
 import { CurvedPanel, SlantedPill, SlantedToggle } from './SlantedUi';
+import { getOmAiLlmKey, setOmAiLlmKey } from '../services/omAiService';
+import {
+  isOmAiWelcomeEnabled,
+  setOmAiWelcomeEnabled,
+} from '../services/omAiVoiceService';
 import {
   FluxHubUiPrefs,
   loadUiPrefs,
@@ -102,6 +107,7 @@ interface SettingsViewProps {
   onSaveDebrid: (debrid: Record<DebridServiceId, DebridConfig>) => void;
   onSaveSmtp: (smtp: SmtpConfig) => void;
   onOpenProfiles: () => void;
+  onUpdateActiveProfileAudioLanguage?: (lang: string) => void;
   onReceiveTvSetup: (payload: TvTransferPayload) => void;
   onNotify?: (message: string) => void;
   onApplyImportedConfig: (
@@ -133,6 +139,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSaveDebrid,
   onSaveSmtp: _onSaveSmtp,
   onOpenProfiles,
+  onUpdateActiveProfileAudioLanguage,
   onReceiveTvSetup: _onReceiveTvSetup,
   onNotify,
   onApplyImportedConfig,
@@ -157,6 +164,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [syncing, setSyncing] = useState(false);
   const [lastPushed, setLastPushed] = useState(() => getLastPushedLabel());
   const [lastPulled, setLastPulled] = useState(() => getLastPulledLabel());
+  const [cloudVaultModalOpen, setCloudVaultModalOpen] = useState(false);
+
+  // OM AI Voice & Gemini API Key state
+  const [omAiKeyDraft, setOmAiKeyDraft] = useState<string>(() => getOmAiLlmKey());
+  const [showOmAiKey, setShowOmAiKey] = useState(false);
+  const [omAiKeyStatus, setOmAiKeyStatus] = useState<string | null>(null);
+  const [omAiWelcomeOn, setOmAiWelcomeOn] = useState<boolean>(() => isOmAiWelcomeEnabled());
 
   // OmiaTV-style QR Companion & Full QR modal state
   const [hubCode, setHubCode] = useState<string>('');
@@ -171,9 +185,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const fullQrBtnRef = useRef<HTMLButtonElement | null>(null);
   const fullQrModalRefreshRef = useRef<HTMLButtonElement | null>(null);
+  const cloudVaultBtnRef = useRef<HTMLButtonElement | null>(null);
+  const cloudVaultPullBtnRef = useRef<HTMLButtonElement | null>(null);
   const cloudVaultTargetRef = useRef<HTMLDivElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const wasFullQrOpenRef = useRef(false);
+  const wasCloudVaultModalOpenRef = useRef(false);
 
   // Quick-add TV keyboard modal states
   const [showServerPickerModal, setShowServerPickerModal] = useState(false);
@@ -208,7 +225,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Backup feedback state
   const [qrStatus, setQrStatus] = useState<string | null>(null);
 
-  const companionUrl = hubCode ? `https://hub.omiahub.com/?linkPin=${hubCode}` : '';
+  const companionUrl = hubCode ? `https://hub.omiahub.com/config?code=${hubCode}` : '';
   const deviceLabel = React.useMemo(() => {
     if (typeof navigator === 'undefined') return 'Web Browser';
     const ua = navigator.userAgent;
@@ -244,7 +261,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setQrApprovedMsg(null);
     setPairingState('loading');
     setPairingError(null);
-    const url = `https://hub.omiahub.com/?linkPin=${code}`;
+    const url = `https://hub.omiahub.com/config?code=${code}`;
     QRCode.toDataURL(url, {
       width: 280,
       margin: 2,
@@ -322,10 +339,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   }, [fullQrOpen]);
 
+  // Auto-focus Pull Now inside Cloud Vault modal and restore focus on close
+  useEffect(() => {
+    if (cloudVaultModalOpen) {
+      wasCloudVaultModalOpenRef.current = true;
+      const t = window.setTimeout(() => {
+        cloudVaultPullBtnRef.current?.focus();
+      }, 40);
+      return () => window.clearTimeout(t);
+    } else if (wasCloudVaultModalOpenRef.current) {
+      wasCloudVaultModalOpenRef.current = false;
+      const t = window.setTimeout(() => {
+        cloudVaultBtnRef.current?.focus();
+      }, 40);
+      return () => window.clearTimeout(t);
+    }
+  }, [cloudVaultModalOpen]);
+
   // Close Account / QR modals cleanly on Escape / Back
   useEffect(() => {
     const anyModalOpen =
       fullQrOpen ||
+      cloudVaultModalOpen ||
       Boolean(overwriteConfirm) ||
       showServerPickerModal ||
       showAddonQuickModal ||
@@ -337,6 +372,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         if (e.key === 'Escape') {
           e.preventDefault();
           if (fullQrOpen) setFullQrOpen(false);
+          else if (cloudVaultModalOpen) setCloudVaultModalOpen(false);
           else if (overwriteConfirm) setOverwriteConfirm(null);
           else if (showServerPickerModal) setShowServerPickerModal(false);
           else if (showAddonQuickModal) setShowAddonQuickModal(false);
@@ -349,6 +385,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     fullQrOpen,
+    cloudVaultModalOpen,
     overwriteConfirm,
     showServerPickerModal,
     showAddonQuickModal,
@@ -759,7 +796,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               >
                 <div>
                   <p className="text-sm font-bold text-white">Default Audio Language</p>
-                  <p className="text-xs text-slate-400">Preferred audio track when multiple languages exist.</p>
+                  <p className="text-xs text-slate-400">
+                    Preferred audio track for active profile ({profiles.find((p) => p.id === activeProfileId)?.name || 'Main'}).
+                  </p>
                 </div>
                 <SlantedPill
                   variant="secondary"
@@ -775,14 +814,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       'Malayalam dub',
                       'English',
                     ];
-                    const nextLang = order[(order.indexOf(uiPrefs.defaultAudioLang) + 1) % order.length];
+                    const currentProfLang =
+                      profiles.find((p) => p.id === activeProfileId)?.preferredAudioLanguage ||
+                      uiPrefs.defaultAudioLang;
+                    const idx = order.indexOf(currentProfLang as FluxHubUiPrefs['defaultAudioLang']);
+                    const nextLang = order[(idx + 1) % order.length];
                     const next = { ...uiPrefs, defaultAudioLang: nextLang };
                     setUiPrefs(next);
                     saveUiPrefs(next);
+                    onUpdateActiveProfileAudioLanguage?.(nextLang);
                   }}
                   className="px-4 py-1.5 text-xs"
                 >
-                  <span>{uiPrefs.defaultAudioLang} ▾</span>
+                  <span>
+                    {profiles.find((p) => p.id === activeProfileId)?.preferredAudioLanguage ||
+                      uiPrefs.defaultAudioLang}{' '}
+                    ▾
+                  </span>
                 </SlantedPill>
               </CurvedPanel>
 
@@ -842,6 +890,90 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 >
                   <span>{uiPrefs.defaultSubtitleLang} ▾</span>
                 </SlantedPill>
+              </CurvedPanel>
+
+              {/* OM AI Voice & Gemini API Key */}
+              <CurvedPanel tone="cyan" className="flex flex-col gap-3.5 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-bold text-white">OM AI Spoken Welcome Greeting</p>
+                    <p className="text-xs text-slate-400">
+                      Speak a brief welcome greeting once per session on the Home Screen (never repeats on back navigation).
+                    </p>
+                  </div>
+                  <SlantedToggle
+                    checked={omAiWelcomeOn}
+                    label="OM AI Spoken Welcome Greeting"
+                    onChange={(nextVal) => {
+                      setOmAiWelcomeOn(nextVal);
+                      setOmAiWelcomeEnabled(nextVal);
+                    }}
+                  />
+                </div>
+
+                <div className="border-t border-white/10 pt-3">
+                  <p className="text-sm font-bold text-white">OM AI Gemini API Key</p>
+                  <p className="text-xs text-slate-400">
+                    Stored locally on this device only. Required for live Gemini voice reasoning &amp; function calling.
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-[220px] flex-1">
+                      <input
+                        type={showOmAiKey ? 'text' : 'password'}
+                        tabIndex={0}
+                        data-focusable="true"
+                        value={omAiKeyDraft}
+                        onChange={(e) => setOmAiKeyDraft(e.target.value)}
+                        placeholder="AIza... (paste Gemini API key)"
+                        className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 pr-9 text-xs text-white outline-none focus:border-[#00D4FF]"
+                      />
+                      <button
+                        type="button"
+                        tabIndex={0}
+                        data-focusable="true"
+                        onClick={() => setShowOmAiKey((v) => !v)}
+                        aria-label={showOmAiKey ? 'Hide Gemini API key' : 'Show Gemini API key'}
+                        className="absolute right-2.5 top-2 text-slate-400 hover:text-white"
+                      >
+                        {showOmAiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    <SlantedPill
+                      variant="primary"
+                      tabIndex={0}
+                      data-focusable="true"
+                      onClick={() => {
+                        setOmAiLlmKey(omAiKeyDraft);
+                        setOmAiKeyStatus(
+                          omAiKeyDraft.trim()
+                            ? 'Gemini API key saved locally.'
+                            : 'Gemini API key cleared.'
+                        );
+                      }}
+                      className="px-4 py-2 text-xs font-extrabold"
+                    >
+                      <span>Save Key</span>
+                    </SlantedPill>
+                    {omAiKeyDraft && (
+                      <SlantedPill
+                        variant="secondary"
+                        tabIndex={0}
+                        data-focusable="true"
+                        onClick={() => {
+                          setOmAiKeyDraft('');
+                          setOmAiLlmKey('');
+                          setOmAiKeyStatus('Gemini API key cleared.');
+                        }}
+                        className="px-3.5 py-2 text-xs"
+                      >
+                        <span>Clear</span>
+                      </SlantedPill>
+                    )}
+                  </div>
+                  {omAiKeyStatus && (
+                    <p className="mt-1.5 text-xs font-semibold text-[#38E8FF]">{omAiKeyStatus}</p>
+                  )}
+                </div>
               </CurvedPanel>
             </div>
           </div>
@@ -1280,16 +1412,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </SlantedPill>
 
               <SlantedPill
+                ref={cloudVaultBtnRef}
                 variant="secondary"
                 tabIndex={0}
                 data-focusable="true"
                 onClick={() => {
-                  const target = cloudVaultTargetRef.current;
-                  target?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                  const firstFocusable = target?.querySelector<HTMLElement>(
-                    'button:not(:disabled), input:not(:disabled)'
-                  );
-                  firstFocusable?.focus();
+                  if (firebaseUser) {
+                    setCloudVaultModalOpen(true);
+                  } else {
+                    const target = cloudVaultTargetRef.current;
+                    target?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    const firstFocusable = target?.querySelector<HTMLElement>(
+                      'button:not(:disabled), input:not(:disabled)'
+                    );
+                    firstFocusable?.focus();
+                  }
                 }}
                 className="px-3.5 py-2 text-xs"
               >
@@ -1451,30 +1588,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <div ref={cloudVaultTargetRef}>
                 {firebaseUser ? (
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      tabIndex={0}
-                      data-focusable="true"
-                      disabled={syncing}
-                      onClick={handlePushVaultWithGuard}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-cyan-400 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300 disabled:opacity-50 focus:ring-2 focus:ring-[#00E5FF] focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
-                    >
-                      <Upload className="h-3.5 w-3.5" />
-                      <span>{syncing ? 'Working...' : 'Push to Cloud'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      tabIndex={0}
-                      data-focusable="true"
-                      disabled={syncing}
-                      onClick={() => handlePullVault(firebaseUser)}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-white/15 px-4 py-2 text-xs font-bold text-white hover:bg-white/25 disabled:opacity-50 focus:ring-2 focus:ring-[#00E5FF] focus-visible:ring-2 focus-visible:ring-[#00E5FF]"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      <span>Pull from Cloud</span>
-                    </button>
-                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Click the <strong className="text-[#38E8FF]">✓ Cloud Vault ({firebaseUser.email})</strong> pill above to Pull, Push, or manage your Shared Cloud Vault.
+                  </p>
                 ) : (
                   <div className="flex flex-col gap-2.5 rounded-xl border border-white/10 bg-black/25 p-3.5">
                     <p className="text-xs font-bold text-white">Sign In or Create Cloud Account</p>
@@ -1772,6 +1888,120 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
       </CurvedPanel>
+
+      {cloudVaultModalOpen && firebaseUser && (
+        <div
+          data-modal-root="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+        >
+          <div className="omia-modal flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-[#00D4FF]/60 bg-[#070B14]/95 shadow-[0_0_50px_rgba(0,212,255,0.22)]">
+            <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-6 py-4">
+              <div>
+                <h3 className="text-lg font-black text-white">Shared Cloud Vault (Firebase)</h3>
+                <p className="text-xs text-slate-400">Cloud Vault sync for OmiaHub</p>
+              </div>
+              <button
+                type="button"
+                tabIndex={0}
+                data-focusable="true"
+                onClick={() => setCloudVaultModalOpen(false)}
+                aria-label="Close Cloud Vault modal"
+                className="rounded-full bg-white/10 p-1.5 text-slate-300 hover:bg-white/20"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 py-4 [overscroll-behavior:contain]">
+              <div className="rounded-2xl border border-emerald-400/40 bg-emerald-500/10 p-4 text-xs text-emerald-100">
+                <div className="flex items-center gap-2 font-extrabold text-emerald-300">
+                  <Check className="h-4 w-4" />
+                  <span>Signed in as {firebaseUser.email}</span>
+                </div>
+                <p className="mt-2 text-[11px] text-emerald-100/90">
+                  Private Vault:{' '}
+                  <code className="rounded bg-black/35 px-1.5 py-0.5 font-mono text-[10px] text-emerald-200">
+                    users/{firebaseUser.uid}/vault/default
+                  </code>
+                </p>
+                <p className="mt-1.5 text-[11px] text-slate-200">
+                  Last Pushed: <strong className="text-white">{lastPushed}</strong> · Last Pulled:{' '}
+                  <strong className="text-white">{lastPulled}</strong>
+                </p>
+              </div>
+
+              {cloudStatus && (
+                <p className="mt-3 rounded-xl border border-[#00D4FF]/30 bg-[#00D4FF]/10 px-3 py-2 text-xs font-semibold text-cyan-200">
+                  {cloudStatus}
+                </p>
+              )}
+              {authError && (
+                <p className="mt-3 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200">
+                  {authError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-white/10 px-6 py-4">
+              <SlantedPill
+                ref={cloudVaultPullBtnRef}
+                variant="primary"
+                tabIndex={0}
+                data-focusable="true"
+                data-initial-focus="true"
+                disabled={syncing}
+                onClick={() => handlePullVault(firebaseUser)}
+                className="px-4 py-2 text-xs font-extrabold"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{syncing ? 'Working...' : 'Pull Now'}</span>
+              </SlantedPill>
+
+              <SlantedPill
+                variant="secondary"
+                tabIndex={0}
+                data-focusable="true"
+                disabled={syncing}
+                onClick={() => {
+                  setCloudVaultModalOpen(false);
+                  void handlePushVaultWithGuard();
+                }}
+                className="px-4 py-2 text-xs font-bold"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>Push Now</span>
+              </SlantedPill>
+
+              <SlantedPill
+                variant="danger"
+                tabIndex={0}
+                data-focusable="true"
+                onClick={() => {
+                  firebaseSignOut();
+                  setCloudVaultModalOpen(false);
+                  setCloudEmptyBannerEmail(null);
+                  setCloudStatus('Signed out cleanly.');
+                  setAuthError(null);
+                }}
+                className="px-4 py-2 text-xs font-bold"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Sign Out</span>
+              </SlantedPill>
+
+              <SlantedPill
+                variant="secondary"
+                tabIndex={0}
+                data-focusable="true"
+                onClick={() => setCloudVaultModalOpen(false)}
+                className="px-4 py-2 text-xs font-bold"
+              >
+                <span>Close</span>
+              </SlantedPill>
+            </div>
+          </div>
+        </div>
+      )}
 
       {overwriteConfirm && firebaseUser && (
         <div

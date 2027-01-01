@@ -93,7 +93,7 @@ const FilterDropdownPill: React.FC<FilterDropdownPillProps> = ({
             <div
               onClick={(e) => e.stopPropagation()}
               style={{ top: `${anchorPos.top}px`, left: `${anchorPos.left}px` }}
-              className="omia-modal fixed flex max-h-[65vh] w-56 flex-col gap-1.5 overflow-y-auto p-3 no-scrollbar"
+              className="omia-modal fixed flex max-h-[65vh] w-56 flex-col gap-1.5 overflow-y-auto p-3 [overscroll-behavior:contain]"
             >
               <p className="mb-0.5 px-2 text-[10px] font-extrabold uppercase tracking-wider text-[#00D4FF]">
                 {label}

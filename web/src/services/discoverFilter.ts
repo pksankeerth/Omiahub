@@ -246,7 +246,7 @@ export const LANGUAGE_ISO_MAP: Record<string, string> = {
   Arabic: 'ar',
 };
 
-const TMDB_GENRE_ID_MAP: Record<string, number> = {
+export const TMDB_GENRE_ID_MAP: Record<string, number> = {
   Action: 28,
   Adventure: 12,
   'Action & Adventure': 28,

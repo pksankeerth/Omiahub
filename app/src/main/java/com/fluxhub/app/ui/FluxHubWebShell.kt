@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -53,6 +54,8 @@ private class FluxHubJsBridge(
     private val onHideSoftKeyboard: () -> Unit,
     private val onStartVoice: () -> Unit,
     private val onStopVoice: () -> Unit,
+    private val onSpeak: (String) -> Unit,
+    private val onStopSpeaking: () -> Unit,
     private val onLanSyncReceived: (String) -> Unit,
     private val onBackupUploaded: (String) -> Unit
 ) {
@@ -133,6 +136,16 @@ private class FluxHubJsBridge(
     @JavascriptInterface
     fun stopVoiceRecognition() {
         onStopVoice()
+    }
+
+    @JavascriptInterface
+    fun speak(text: String) {
+        onSpeak(text)
+    }
+
+    @JavascriptInterface
+    fun stopSpeaking() {
+        onStopSpeaking()
     }
 
     @JavascriptInterface
@@ -254,6 +267,38 @@ fun FluxHubWebShell(
     val context = LocalContext.current
     val webViewHolder = remember { arrayOfNulls<WebView>(1) }
     val speechHolder = remember { arrayOfNulls<SpeechRecognizer>(1) }
+    val ttsReadyHolder = remember { booleanArrayOf(false) }
+    val ttsHolder = remember(context) {
+        val holder = arrayOfNulls<TextToSpeech>(1)
+        runCatching {
+            holder[0] = TextToSpeech(context.applicationContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    holder[0]?.language = Locale.getDefault()
+                    ttsReadyHolder[0] = true
+                }
+            }
+        }
+        holder
+    }
+
+    val speakText = remember(ttsHolder, ttsReadyHolder) {
+        { text: String ->
+            val clean = text.trim()
+            if (clean.isNotEmpty() && ttsReadyHolder[0]) {
+                runCatching {
+                    ttsHolder[0]?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "omai_${System.currentTimeMillis()}")
+                }
+            }
+            Unit
+        }
+    }
+
+    val stopSpeakingText = remember(ttsHolder) {
+        {
+            runCatching { ttsHolder[0]?.stop() }
+            Unit
+        }
+    }
 
     val startVoice = remember(context) {
         {
@@ -416,6 +461,8 @@ fun FluxHubWebShell(
         hideSoftKeyboard,
         startVoice,
         stopVoice,
+        speakText,
+        stopSpeakingText,
         onLanSyncReceived,
         onBackupUploaded
     ) {
@@ -428,6 +475,8 @@ fun FluxHubWebShell(
             onHideSoftKeyboard = hideSoftKeyboard,
             onStartVoice = startVoice,
             onStopVoice = stopVoice,
+            onSpeak = speakText,
+            onStopSpeaking = stopSpeakingText,
             onLanSyncReceived = onLanSyncReceived,
             onBackupUploaded = onBackupUploaded
         )
@@ -574,6 +623,11 @@ fun FluxHubWebShell(
         onWebViewReady(webView)
         webView.requestFocus()
         onDispose {
+            runCatching { speechHolder[0]?.destroy() }
+            runCatching {
+                ttsHolder[0]?.stop()
+                ttsHolder[0]?.shutdown()
+            }
             webView.destroy()
         }
     }
