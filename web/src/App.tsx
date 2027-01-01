@@ -86,9 +86,9 @@ import { loadUiPrefs } from './services/sourcesRegistry';
 import { recordOmAiSignal } from './services/omAiService';
 import { installSpatialNavigation } from './utils/spatialNav';
 
-const APP_VERSION = '0.3.33';
-const ALIGNED_APP_VERSION = '0.5.58';
-const ALIGNED_BUILD_NUMBER = 63;
+const APP_VERSION = '0.3.34';
+const ALIGNED_APP_VERSION = '0.5.59';
+const ALIGNED_BUILD_NUMBER = 64;
 const RESUME_PROFILE_KEY = 'fluxhub_resume_profile_v1';
 
 interface ResumeProfilePayload {

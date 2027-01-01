@@ -410,7 +410,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           className="px-3.5 py-1 text-[11px]"
         >
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-          <span>OmiaHub v0.5.58 (Build 63) · Release Notes</span>
+          <span>OmiaHub v0.5.59 (Build 64) · Release Notes</span>
         </SlantedPill>
       </footer>
 
@@ -425,10 +425,10 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               <div className="flex items-center gap-2.5">
                 <span className="omia-badge-slanted px-2.5 py-0.5 text-[10px]">
                   <Sparkles className="h-3 w-3" />
-                  <span>v0.5.58</span>
+                  <span>v0.5.59</span>
                 </span>
                 <h2 className="text-base font-extrabold text-white">
-                  Build 63 · Release Notes
+                  Build 64 · Release Notes
                 </h2>
               </div>
               <SlantedPill
