@@ -11,6 +11,71 @@ import {
 
 const TASTE_STORAGE_PREFIX = 'omiahub_omai_taste_v1_';
 const LLM_KEY_STORAGE = 'omiahub_omai_llm_key_v1';
+const GEMINI_MODEL_STORAGE_KEY = 'omiahub_omai_gemini_model_v1';
+
+export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash' as const;
+export const SUPPORTED_GEMINI_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+] as const;
+export type SupportedGeminiModel = (typeof SUPPORTED_GEMINI_MODELS)[number];
+
+const DEPRECATED_GEMINI_PREFIXES = ['gemini-2.0', 'gemini-1.5', 'gemini-pro'];
+
+export function isDeprecatedGeminiModel(model: string): boolean {
+  const normalized = model.trim().toLowerCase();
+  if (!normalized) return false;
+  return DEPRECATED_GEMINI_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(prefix)
+  );
+}
+
+export function migrateGeminiModelStorage(): SupportedGeminiModel {
+  try {
+    const raw = localStorage.getItem(GEMINI_MODEL_STORAGE_KEY)?.trim();
+    if (!raw) return DEFAULT_GEMINI_MODEL;
+    if (
+      isDeprecatedGeminiModel(raw) ||
+      !(SUPPORTED_GEMINI_MODELS as readonly string[]).includes(raw)
+    ) {
+      localStorage.setItem(GEMINI_MODEL_STORAGE_KEY, DEFAULT_GEMINI_MODEL);
+      return DEFAULT_GEMINI_MODEL;
+    }
+    return raw as SupportedGeminiModel;
+  } catch {
+    return DEFAULT_GEMINI_MODEL;
+  }
+}
+
+export function getOmAiGeminiModel(): SupportedGeminiModel {
+  return migrateGeminiModelStorage();
+}
+
+export function setOmAiGeminiModel(model: string): SupportedGeminiModel {
+  const trimmed = model.trim();
+  const next: SupportedGeminiModel =
+    !isDeprecatedGeminiModel(trimmed) &&
+    (SUPPORTED_GEMINI_MODELS as readonly string[]).includes(trimmed)
+      ? (trimmed as SupportedGeminiModel)
+      : DEFAULT_GEMINI_MODEL;
+  try {
+    localStorage.setItem(GEMINI_MODEL_STORAGE_KEY, next);
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
+
+export function resetOmAiGeminiModel(): SupportedGeminiModel {
+  return setOmAiGeminiModel(DEFAULT_GEMINI_MODEL);
+}
+
+export function buildGeminiGenerateContentUrl(model?: string): string {
+  const resolved = model?.trim() || getOmAiGeminiModel() || DEFAULT_GEMINI_MODEL;
+  return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    resolved
+  )}:generateContent`;
+}
 
 export interface OmAiConstraints {
   rawQuery: string;

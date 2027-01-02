@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
 import { MobileConfigView } from './components/MobileConfigView';
+import { migrateGeminiModelStorage } from './services/omAiService';
+
+migrateGeminiModelStorage();
 
 function isMobileConfigRoute(): boolean {
   try {

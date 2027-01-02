@@ -1,5 +1,10 @@
 import { NavSection, OmAiScreenContext } from '../types';
-import { getOmAiLlmKey } from './omAiService';
+import {
+  buildGeminiGenerateContentUrl,
+  DEFAULT_GEMINI_MODEL,
+  getOmAiGeminiModel,
+  getOmAiLlmKey,
+} from './omAiService';
 
 export type OmAiSettingsPane =
   | 'account'
@@ -37,10 +42,20 @@ export interface OmAiToolExecutionLog {
 export interface OmAiAgentResponse {
   ok: boolean;
   needsApiKey?: boolean;
+  modelNotFound?: boolean;
+  failedModel?: string;
   replyText: string;
   spokenConfirmation?: string;
   toolLogs: OmAiToolExecutionLog[];
   error?: string;
+}
+
+function isModelNotFoundError(status: number, errBody: unknown): boolean {
+  if (status === 404) return true;
+  const err = (errBody as { error?: { status?: string; message?: string } } | null)?.error;
+  if (!err) return false;
+  if (err.status === 'NOT_FOUND') return true;
+  return /models\/.*is not found|not found for API version/i.test(err.message || '');
 }
 
 const VALID_SCREENS: NavSection[] = [
@@ -185,7 +200,8 @@ export async function runOmAiAgentTurn(params: {
     'Whenever the user asks to navigate, find/play something, manage a provider, or understand a setting, call the appropriate tool.',
   ].join(' ');
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
+  const model = getOmAiGeminiModel() || DEFAULT_GEMINI_MODEL;
+  const endpoint = `${buildGeminiGenerateContentUrl(model)}?key=${encodeURIComponent(
     apiKey
   )}`;
 
@@ -214,6 +230,18 @@ export async function runOmAiAgentTurn(params: {
 
     if (!res.ok) {
       const errBody = await res.json().catch(() => null);
+      if (isModelNotFoundError(res.status, errBody)) {
+        const msg = `Model "${model}" was not found (HTTP ${res.status}).`;
+        return {
+          ok: false,
+          modelNotFound: true,
+          failedModel: model,
+          replyText: msg,
+          spokenConfirmation: `Model ${model} was not found. Reset to Gemini 2.5 Flash to continue.`,
+          toolLogs: [],
+          error: msg,
+        };
+      }
       const errMsg =
         errBody?.error?.message || `Gemini API returned HTTP ${res.status}. Check your API key in Settings.`;
       return {
@@ -347,4 +375,69 @@ export function resolveSettingHelp(question: string): {
     guidance:
       'Open About to inspect the installed OmiaHub version, build number, and check for updates.',
   };
+}
+
+export async function testGeminiModelConnection(params?: {
+  apiKey?: string;
+  model?: string;
+  signal?: AbortSignal;
+}): Promise<{
+  ok: boolean;
+  model: string;
+  modelNotFound?: boolean;
+  message: string;
+}> {
+  const apiKey = (params?.apiKey ?? getOmAiLlmKey()).trim();
+  const model = (params?.model ?? getOmAiGeminiModel()).trim() || DEFAULT_GEMINI_MODEL;
+
+  if (!apiKey) {
+    return {
+      ok: false,
+      model,
+      message: 'Enter and save a Gemini API key first.',
+    };
+  }
+
+  const endpoint = `${buildGeminiGenerateContentUrl(model)}?key=${encodeURIComponent(
+    apiKey
+  )}`;
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: params?.signal,
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: 'Reply with OK.' }] }],
+        generationConfig: { maxOutputTokens: 8, temperature: 0 },
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null);
+      if (isModelNotFoundError(res.status, errBody)) {
+        return {
+          ok: false,
+          model,
+          modelNotFound: true,
+          message: `Model "${model}" was not found (HTTP ${res.status}).`,
+        };
+      }
+      const errMsg =
+        errBody?.error?.message || `Gemini API returned HTTP ${res.status}.`;
+      return { ok: false, model, message: errMsg };
+    }
+
+    return {
+      ok: true,
+      model,
+      message: `Connected to ${model} successfully.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      model,
+      message: err instanceof Error ? err.message : 'Unable to reach Gemini API.',
+    };
+  }
 }

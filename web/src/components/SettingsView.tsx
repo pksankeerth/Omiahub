@@ -5,7 +5,17 @@ import { DevicesBackupPane } from './DevicesBackupPane';
 import { BuiltInSourcesManager } from './BuiltInSourcesManager';
 import { ExternalSourcesManager } from './ExternalSourcesManager';
 import { CurvedPanel, SlantedPill, SlantedToggle } from './SlantedUi';
-import { getOmAiLlmKey, setOmAiLlmKey } from '../services/omAiService';
+import {
+  DEFAULT_GEMINI_MODEL,
+  getOmAiGeminiModel,
+  getOmAiLlmKey,
+  resetOmAiGeminiModel,
+  setOmAiGeminiModel,
+  setOmAiLlmKey,
+  SUPPORTED_GEMINI_MODELS,
+  SupportedGeminiModel,
+} from '../services/omAiService';
+import { testGeminiModelConnection } from '../services/omAiAgentService';
 import {
   isOmAiWelcomeEnabled,
   setOmAiWelcomeEnabled,
@@ -170,6 +180,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [omAiKeyDraft, setOmAiKeyDraft] = useState<string>(() => getOmAiLlmKey());
   const [showOmAiKey, setShowOmAiKey] = useState(false);
   const [omAiKeyStatus, setOmAiKeyStatus] = useState<string | null>(null);
+  const [omAiModel, setOmAiModel] = useState<SupportedGeminiModel>(() => getOmAiGeminiModel());
+  const [omAiTesting, setOmAiTesting] = useState(false);
+  const [omAiModelNotFound, setOmAiModelNotFound] = useState<string | null>(null);
   const [omAiWelcomeOn, setOmAiWelcomeOn] = useState<boolean>(() => isOmAiWelcomeEnabled());
 
   // OmiaTV-style QR Companion & Full QR modal state
@@ -912,6 +925,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
 
                 <div className="border-t border-white/10 pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-bold text-white">OM AI / Gemini Model</p>
+                      <p className="text-xs text-slate-400">
+                        Choose the Gemini model for OM AI voice reasoning and text chat.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {SUPPORTED_GEMINI_MODELS.map((modelId) => (
+                        <SlantedPill
+                          key={modelId}
+                          variant={omAiModel === modelId ? 'active' : 'secondary'}
+                          tabIndex={0}
+                          data-focusable="true"
+                          onClick={() => {
+                            const saved = setOmAiGeminiModel(modelId);
+                            setOmAiModel(saved);
+                            setOmAiModelNotFound(null);
+                            setOmAiKeyStatus(`Gemini model set to ${saved}.`);
+                          }}
+                          className="px-3.5 py-1.5 text-xs font-bold"
+                        >
+                          <span>
+                            {modelId}
+                            {modelId === DEFAULT_GEMINI_MODEL ? ' (Default)' : ' (Lite)'}
+                          </span>
+                        </SlantedPill>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="border-t border-white/10 pt-3">
                   <p className="text-sm font-bold text-white">OM AI Gemini API Key</p>
                   <p className="text-xs text-slate-400">
                     Stored locally on this device only. Required for live Gemini voice reasoning &amp; function calling.
@@ -944,6 +990,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       data-focusable="true"
                       onClick={() => {
                         setOmAiLlmKey(omAiKeyDraft);
+                        setOmAiModelNotFound(null);
                         setOmAiKeyStatus(
                           omAiKeyDraft.trim()
                             ? 'Gemini API key saved locally.'
@@ -954,6 +1001,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     >
                       <span>Save Key</span>
                     </SlantedPill>
+                    <SlantedPill
+                      variant="secondary"
+                      tabIndex={0}
+                      data-focusable="true"
+                      disabled={omAiTesting}
+                      onClick={() => {
+                        setOmAiTesting(true);
+                        setOmAiModelNotFound(null);
+                        setOmAiKeyStatus(`Testing ${omAiModel}...`);
+                        void testGeminiModelConnection({
+                          apiKey: omAiKeyDraft,
+                          model: omAiModel,
+                        }).then((res) => {
+                          setOmAiTesting(false);
+                          if (res.modelNotFound) {
+                            setOmAiModelNotFound(res.message);
+                          }
+                          setOmAiKeyStatus(res.message);
+                        });
+                      }}
+                      className="px-3.5 py-2 text-xs font-bold"
+                    >
+                      <span>{omAiTesting ? 'Testing...' : 'Test'}</span>
+                    </SlantedPill>
                     {omAiKeyDraft && (
                       <SlantedPill
                         variant="secondary"
@@ -962,6 +1033,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onClick={() => {
                           setOmAiKeyDraft('');
                           setOmAiLlmKey('');
+                          setOmAiModelNotFound(null);
                           setOmAiKeyStatus('Gemini API key cleared.');
                         }}
                         className="px-3.5 py-2 text-xs"
@@ -970,9 +1042,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </SlantedPill>
                     )}
                   </div>
-                  {omAiKeyStatus && (
+                  {omAiModelNotFound ? (
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+                      <span className="font-semibold">{omAiModelNotFound}</span>
+                      <SlantedPill
+                        variant="primary"
+                        tabIndex={0}
+                        data-focusable="true"
+                        onClick={() => {
+                          const resetModel = resetOmAiGeminiModel();
+                          setOmAiModel(resetModel);
+                          setOmAiModelNotFound(null);
+                          setOmAiKeyStatus(`Reset Gemini model to ${resetModel}.`);
+                        }}
+                        className="px-3 py-1 text-[11px] font-extrabold"
+                      >
+                        <span>Reset to {DEFAULT_GEMINI_MODEL}</span>
+                      </SlantedPill>
+                    </div>
+                  ) : omAiKeyStatus ? (
                     <p className="mt-1.5 text-xs font-semibold text-[#38E8FF]">{omAiKeyStatus}</p>
-                  )}
+                  ) : null}
                 </div>
               </CurvedPanel>
             </div>

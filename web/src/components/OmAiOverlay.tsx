@@ -21,12 +21,14 @@ import {
 import {
   buildGuidedQuestions,
   computeMultiSourceRatings,
+  DEFAULT_GEMINI_MODEL,
   extractOmAiConstraints,
   getOmAiLlmKey,
   getTopTasteSummary,
   loadOmAiTasteProfile,
   OmAiConstraints,
   recordOmAiSignal,
+  resetOmAiGeminiModel,
   runOmAiDiscovery,
 } from '../services/omAiService';
 import {
@@ -94,6 +96,7 @@ export const OmAiOverlay: React.FC<OmAiOverlayProps> = ({
   const [ttsMuted, setTtsMuted] = useState(false);
   const [agentReply, setAgentReply] = useState<string | null>(null);
   const [agentNeedsKey, setAgentNeedsKey] = useState<boolean>(() => !getOmAiLlmKey());
+  const [modelNotFoundError, setModelNotFoundError] = useState<string | null>(null);
   const [agentToolLogs, setAgentToolLogs] = useState<OmAiToolExecutionLog[]>([]);
   const [constraints, setConstraints] = useState<OmAiConstraints>(() =>
     extractOmAiConstraints('', screenContext)
@@ -203,6 +206,7 @@ export const OmAiOverlay: React.FC<OmAiOverlayProps> = ({
       }
 
       setVoiceState('processing');
+      setModelNotFoundError(null);
       setAgentToolLogs([]);
       void runOmAiAgentTurn({
         userMessage: text,
@@ -242,7 +246,13 @@ export const OmAiOverlay: React.FC<OmAiOverlayProps> = ({
         },
       }).then((resp) => {
         setAgentNeedsKey(Boolean(resp.needsApiKey));
-        setAgentReply(resp.replyText);
+        if (resp.modelNotFound) {
+          setModelNotFoundError(resp.replyText);
+          setAgentReply(null);
+        } else {
+          setModelNotFoundError(null);
+          setAgentReply(resp.replyText);
+        }
         setAgentToolLogs(resp.toolLogs);
         setVoiceState('idle');
         if (resp.spokenConfirmation) {
@@ -565,6 +575,26 @@ export const OmAiOverlay: React.FC<OmAiOverlayProps> = ({
                   <span>Open Settings</span>
                 </SlantedPill>
               )}
+            </div>
+          ) : modelNotFoundError ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
+              <div className="min-w-0 flex-1">
+                <p className="font-extrabold text-white">Gemini Model Unavailable</p>
+                <p className="mt-0.5 text-[11px] text-amber-100/90">{modelNotFoundError}</p>
+              </div>
+              <SlantedPill
+                variant="primary"
+                tabIndex={0}
+                data-focusable="true"
+                onClick={() => {
+                  resetOmAiGeminiModel();
+                  setModelNotFoundError(null);
+                  setAgentReply(`Reset Gemini model to ${DEFAULT_GEMINI_MODEL}.`);
+                }}
+                className="px-3.5 py-1.5 text-[11px] font-extrabold"
+              >
+                <span>Reset to {DEFAULT_GEMINI_MODEL}</span>
+              </SlantedPill>
             </div>
           ) : agentReply ? (
             <div className="mt-3 rounded-2xl border border-[#00D4FF]/35 bg-[#00D4FF]/10 px-4 py-3 text-xs text-slate-100">
